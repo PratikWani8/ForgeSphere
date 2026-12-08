@@ -82,7 +82,10 @@ const MaintenanceWorkOrderSchema = new Schema<IMaintenanceWorkOrder>(
 
 export const MaintenanceWorkOrder = mongoose.model<IMaintenanceWorkOrder>(
   'MaintenanceWorkOrder',
-  MaintenanceWorkOrderSchema
+  MaintenanceWorkOrderSchema.index({ factoryId: 1, status: 1, createdAt: -1 }).index({
+    machineId: 1,
+    createdAt: -1,
+  })
 );
 
 export type RecommendationStatus =
@@ -171,6 +174,9 @@ const RecommendationSchema = new Schema<IRecommendation>(
   { timestamps: true }
 );
 
+RecommendationSchema.index({ factoryId: 1, status: 1, createdAt: -1 });
+RecommendationSchema.index({ factoryId: 1, category: 1, createdAt: -1 });
+
 export const Recommendation = mongoose.model<IRecommendation>(
   'Recommendation',
   RecommendationSchema
@@ -212,6 +218,8 @@ const SimulationScenarioSchema = new Schema<ISimulationScenario>(
   },
   { timestamps: true }
 );
+
+SimulationScenarioSchema.index({ factoryId: 1, createdAt: -1 });
 
 export const SimulationScenario = mongoose.model<ISimulationScenario>(
   'SimulationScenario',
@@ -293,6 +301,8 @@ const CopilotConversationSchema = new Schema<ICopilotConversation>(
   { timestamps: true }
 );
 
+CopilotConversationSchema.index({ userId: 1, updatedAt: -1 });
+
 export const CopilotConversation = mongoose.model<ICopilotConversation>(
   'CopilotConversation',
   CopilotConversationSchema
@@ -337,6 +347,8 @@ const GeneratedReportSchema = new Schema<IGeneratedReport>(
   },
   { timestamps: true }
 );
+
+GeneratedReportSchema.index({ factoryId: 1, createdAt: -1 });
 
 export const GeneratedReport = mongoose.model<IGeneratedReport>(
   'GeneratedReport',
@@ -404,5 +416,6 @@ const AuditLogSchema = new Schema<IAuditLog>(
 );
 
 AuditLogSchema.index({ resource: 1, timestamp: -1 });
+AuditLogSchema.index({ userId: 1, timestamp: -1 });
 
 export const AuditLog = mongoose.model<IAuditLog>('AuditLog', AuditLogSchema);

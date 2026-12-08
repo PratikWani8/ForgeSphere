@@ -43,6 +43,8 @@ const ProductionOrderSchema = new Schema<IProductionOrder>(
   { timestamps: true }
 );
 
+ProductionOrderSchema.index({ factoryId: 1, status: 1, priority: -1, dueDate: 1 });
+
 export const ProductionOrder = mongoose.model<IProductionOrder>(
   'ProductionOrder',
   ProductionOrderSchema
