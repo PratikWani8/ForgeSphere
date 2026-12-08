@@ -1,23 +1,47 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'framer-motion';
 import { useAuthStore } from './stores/useAuthStore';
 import { useFactoryStore } from './stores/useFactoryStore';
 import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
-import { CommandCenterPage } from './pages/CommandCenterPage';
-import { DigitalTwinPage } from './pages/DigitalTwinPage';
-import { MachineIntelligencePage } from './pages/MachineIntelligencePage';
-import { ProductionAnalyticsPage } from './pages/ProductionAnalyticsPage';
-import { EnergyIntelligencePage } from './pages/EnergyIntelligencePage';
-import { DecisionCenterPage } from './pages/DecisionCenterPage';
-import { WhatIfSimulatorPage } from './pages/WhatIfSimulatorPage';
-import { MaintenanceCenterPage } from './pages/MaintenanceCenterPage';
-import { FactoryCopilotPage } from './pages/FactoryCopilotPage';
-import { ReportsInsightsPage } from './pages/ReportsInsightsPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { api, unwrap } from './services/api';
 import { LoadingState } from './components/common/UiFeedback';
+
+const CommandCenterPage = lazy(() =>
+  import('./pages/CommandCenterPage').then((m) => ({ default: m.CommandCenterPage }))
+);
+const DigitalTwinPage = lazy(() =>
+  import('./pages/DigitalTwinPage').then((m) => ({ default: m.DigitalTwinPage }))
+);
+const MachineIntelligencePage = lazy(() =>
+  import('./pages/MachineIntelligencePage').then((m) => ({ default: m.MachineIntelligencePage }))
+);
+const ProductionAnalyticsPage = lazy(() =>
+  import('./pages/ProductionAnalyticsPage').then((m) => ({ default: m.ProductionAnalyticsPage }))
+);
+const EnergyIntelligencePage = lazy(() =>
+  import('./pages/EnergyIntelligencePage').then((m) => ({ default: m.EnergyIntelligencePage }))
+);
+const DecisionCenterPage = lazy(() =>
+  import('./pages/DecisionCenterPage').then((m) => ({ default: m.DecisionCenterPage }))
+);
+const WhatIfSimulatorPage = lazy(() =>
+  import('./pages/WhatIfSimulatorPage').then((m) => ({ default: m.WhatIfSimulatorPage }))
+);
+const MaintenanceCenterPage = lazy(() =>
+  import('./pages/MaintenanceCenterPage').then((m) => ({ default: m.MaintenanceCenterPage }))
+);
+const FactoryCopilotPage = lazy(() =>
+  import('./pages/FactoryCopilotPage').then((m) => ({ default: m.FactoryCopilotPage }))
+);
+const ReportsInsightsPage = lazy(() =>
+  import('./pages/ReportsInsightsPage').then((m) => ({ default: m.ReportsInsightsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,24 +103,34 @@ export const AppRoutes: React.FC = () => {
   }, [accessToken, user, fetchMe]);
 
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<ProtectedShell />}>
-        <Route path="/" element={<CommandCenterPage />} />
-        <Route path="/digital-twin" element={<DigitalTwinPage />} />
-        <Route path="/machines" element={<MachineIntelligencePage />} />
-        <Route path="/machines/:machineId" element={<MachineIntelligencePage />} />
-        <Route path="/production" element={<ProductionAnalyticsPage />} />
-        <Route path="/energy" element={<EnergyIntelligencePage />} />
-        <Route path="/decisions" element={<DecisionCenterPage />} />
-        <Route path="/simulator" element={<WhatIfSimulatorPage />} />
-        <Route path="/maintenance" element={<MaintenanceCenterPage />} />
-        <Route path="/copilot" element={<FactoryCopilotPage />} />
-        <Route path="/reports" element={<ReportsInsightsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <MotionConfig reducedMotion="user">
+      <Suspense
+        fallback={
+          <div className="flex h-[70dvh] items-center justify-center bg-[#101418]">
+            <LoadingState label="Loading industrial intelligence module..." />
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<ProtectedShell />}>
+            <Route path="/" element={<CommandCenterPage />} />
+            <Route path="/digital-twin" element={<DigitalTwinPage />} />
+            <Route path="/machines" element={<MachineIntelligencePage />} />
+            <Route path="/machines/:machineId" element={<MachineIntelligencePage />} />
+            <Route path="/production" element={<ProductionAnalyticsPage />} />
+            <Route path="/energy" element={<EnergyIntelligencePage />} />
+            <Route path="/decisions" element={<DecisionCenterPage />} />
+            <Route path="/simulator" element={<WhatIfSimulatorPage />} />
+            <Route path="/maintenance" element={<MaintenanceCenterPage />} />
+            <Route path="/copilot" element={<FactoryCopilotPage />} />
+            <Route path="/reports" element={<ReportsInsightsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </MotionConfig>
   );
 };
 
