@@ -3,17 +3,14 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 
 export const ForgeLogo: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
   <div className="flex items-center gap-2.5 select-none">
-    <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <rect x="2" y="2" width="32" height="32" rx="7" fill="#171D23" stroke="#00D5FF" strokeWidth="1.75" />
-      <path
-        d="M18 7L27 12.2V23.8L18 29L9 23.8V12.2L18 7Z"
-        stroke="#00D5FF"
-        strokeWidth="1.6"
-        fill="#202830"
-      />
-      <circle cx="18" cy="18" r="4.2" fill="#FF8A32" />
-      <path d="M18 7V13.8M27 12.2L21.8 15.6M9 12.2L14.2 15.6M18 29V22.2" stroke="#00D5FF" strokeWidth="1.4" />
-    </svg>
+    <img
+      src="/fs_logo.png"
+      alt={compact ? 'ForgeSphere' : ''}
+      aria-hidden={!compact}
+      width={32}
+      height={32}
+      className="h-8 w-8 shrink-0 rounded-md object-contain"
+    />
     {!compact && (
       <div className="leading-tight">
         <div className="text-sm font-bold tracking-wider text-[#F3F6F8]">
