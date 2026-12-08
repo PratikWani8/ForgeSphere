@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Activity,
   AlertOctagon,
@@ -49,7 +50,7 @@ const SIM_MODE_OPTIONS = [
 
 export const CommandCenterPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { user } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
   const {
     machinesById,
     simulation,
@@ -57,7 +58,16 @@ export const CommandCenterPage: React.FC = () => {
     hydrateSimulation,
     hydrateNotifications,
     pushToast,
-  } = useFactoryStore();
+  } = useFactoryStore(
+    useShallow((s) => ({
+      machinesById: s.machinesById,
+      simulation: s.simulation,
+      hydrateMachines: s.hydrateMachines,
+      hydrateSimulation: s.hydrateSimulation,
+      hydrateNotifications: s.hydrateNotifications,
+      pushToast: s.pushToast,
+    }))
+  );
 
   const [selectedSimMachine, setSelectedSimMachine] = useState('CNC-001');
   const [selectedSimMode, setSelectedSimMode] = useState('gradual_degradation');
@@ -252,6 +262,7 @@ export const CommandCenterPage: React.FC = () => {
           </div>
 
           <select
+            aria-label="Simulation speed multiplier"
             value={simulation?.speedMultiplier ?? 1}
             disabled={!canControl}
             onChange={(e) => void changeSpeed(Number(e.target.value))}
@@ -278,6 +289,7 @@ export const CommandCenterPage: React.FC = () => {
           </div>
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
             <select
+              aria-label="Target machine for scenario injection"
               value={selectedSimMachine}
               onChange={(e) => setSelectedSimMachine(e.target.value)}
               className="min-w-0 rounded border border-[#34414C] bg-[#101418] px-2.5 py-1.5 text-xs text-[#F3F6F8]"
@@ -289,6 +301,7 @@ export const CommandCenterPage: React.FC = () => {
               ))}
             </select>
             <select
+              aria-label="Simulated condition mode"
               value={selectedSimMode}
               onChange={(e) => setSelectedSimMode(e.target.value)}
               className="min-w-0 rounded border border-[#34414C] bg-[#101418] px-2.5 py-1.5 text-xs text-[#F3F6F8]"
@@ -300,6 +313,7 @@ export const CommandCenterPage: React.FC = () => {
               ))}
             </select>
             <button
+              type="button"
               disabled={simBusy}
               onClick={() => void applyMachineCondition()}
               className="rounded bg-[#FF8A32] px-3 py-1.5 text-xs font-semibold text-[#101418] hover:bg-[#FF8A32]/90 disabled:opacity-50"
@@ -380,16 +394,17 @@ export const CommandCenterPage: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="min-w-[780px] w-full text-left text-xs">
+            <caption className="sr-only">Real-time machine health and telemetry overview</caption>
             <thead className="border-b border-[#34414C] bg-[#202830] text-[11px] uppercase tracking-wider text-[#9BAAB6]">
               <tr>
-                <th className="px-4 py-3">Machine</th>
-                <th className="px-4 py-3">Stage</th>
-                <th className="px-4 py-3">State</th>
-                <th className="px-4 py-3">Health</th>
-                <th className="px-4 py-3">Rule Risk</th>
-                <th className="px-4 py-3">Key Telemetry</th>
-                <th className="px-4 py-3">Latest Anomaly</th>
-                <th className="px-4 py-3">Updated</th>
+                <th scope="col" className="px-4 py-3">Machine</th>
+                <th scope="col" className="px-4 py-3">Stage</th>
+                <th scope="col" className="px-4 py-3">State</th>
+                <th scope="col" className="px-4 py-3">Health</th>
+                <th scope="col" className="px-4 py-3">Rule Risk</th>
+                <th scope="col" className="px-4 py-3">Key Telemetry</th>
+                <th scope="col" className="px-4 py-3">Latest Anomaly</th>
+                <th scope="col" className="px-4 py-3">Updated</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#34414C]/60">
@@ -559,7 +574,11 @@ export const CommandCenterPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="h-44 w-full">
+          <div
+            className="h-44 w-full"
+            role="region"
+            aria-label="Energy consumption vs idle energy bar chart by machine"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={energy.machineBreakdown}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#34414C" vertical={false} />

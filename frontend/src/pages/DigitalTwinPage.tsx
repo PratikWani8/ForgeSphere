@@ -1,6 +1,7 @@
-import React, { Component, ErrorInfo, ReactNode, useEffect, useMemo, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Box,
   Layers,
@@ -13,10 +14,21 @@ import {
 import { api, unwrap } from '../services/api';
 import { DashboardOverview, MachineItem } from '../types';
 import { useFactoryStore } from '../stores/useFactoryStore';
-import { FactoryScene3D, STATUS_COLORS } from '../components/digital-twin/FactoryScene3D';
 import { FactoryMap2D } from '../components/digital-twin/FactoryMap2D';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ErrorBanner, LoadingState } from '../components/common/UiFeedback';
+
+const FactoryScene3D = lazy(() =>
+  import('../components/digital-twin/FactoryScene3D').then((m) => ({ default: m.FactoryScene3D }))
+);
+
+const TWIN_STATUS_COLORS: Record<string, string> = {
+  running: '#32D583',
+  warning: '#F5B942',
+  critical: '#F04438',
+  maintenance: '#FF8A32',
+  offline: '#6E7F8D',
+};
 
 class WebGLErrorBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },
@@ -49,13 +61,26 @@ function detectWebGL(): boolean {
 }
 
 export const DigitalTwinPage: React.FC = () => {
-  const { machinesById, hydrateMachines } = useFactoryStore();
+  const { machinesById, hydrateMachines } = useFactoryStore(
+    useShallow((s) => ({ machinesById: s.machinesById, hydrateMachines: s.hydrateMachines }))
+  );
   const [selectedId, setSelectedId] = useState<string | null>('CNC-001');
   const [viewMode, setViewMode] = useState<'3d' | '2d'>(() => (detectWebGL() ? '3d' : '2d'));
   const [zoneFilter, setZoneFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [fullscreen, setFullscreen] = useState(false);
   const [cameraResetKey, setCameraResetKey] = useState(0);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (fullscreen) setFullscreen(false);
+        else setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
 
   const overviewQuery = useQuery({
     queryKey: ['dashboard-overview'],
@@ -125,7 +150,7 @@ export const DigitalTwinPage: React.FC = () => {
               <span key={st} className="flex items-center gap-1 text-[#9BAAB6] capitalize">
                 <span
                   className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: STATUS_COLORS[st] }}
+                  style={{ backgroundColor: TWIN_STATUS_COLORS[st] }}
                 />
                 {st}
               </span>
@@ -162,9 +187,11 @@ export const DigitalTwinPage: React.FC = () => {
             <option value="offline">Offline</option>
           </select>
 
-          <div className="flex rounded border border-[#34414C] bg-[#101418] p-0.5 text-xs">
+          <div className="flex rounded border border-[#34414C] bg-[#101418] p-0.5 text-xs" role="group" aria-label="Digital Twin projection mode">
             <button
+              type="button"
               onClick={() => setViewMode('3d')}
+              aria-pressed={viewMode === '3d'}
               className={`rounded px-2.5 py-1 font-medium ${
                 viewMode === '3d' ? 'bg-[#00D5FF] text-[#101418]' : 'text-[#9BAAB6]'
               }`}
@@ -172,7 +199,9 @@ export const DigitalTwinPage: React.FC = () => {
               3D
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('2d')}
+              aria-pressed={viewMode === '2d'}
               className={`rounded px-2.5 py-1 font-medium ${
                 viewMode === '2d' ? 'bg-[#00D5FF] text-[#101418]' : 'text-[#9BAAB6]'
               }`}
@@ -183,19 +212,23 @@ export const DigitalTwinPage: React.FC = () => {
 
           {viewMode === '3d' && (
             <button
+              type="button"
               onClick={() => setCameraResetKey((k) => k + 1)}
               className="flex items-center gap-1 rounded border border-[#34414C] bg-[#202830] px-2.5 py-1 text-xs text-[#F3F6F8] hover:border-[#00D5FF]"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Reset View
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Reset View
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => setFullscreen((f) => !f)}
             className="rounded border border-[#34414C] bg-[#202830] p-1.5 text-[#9BAAB6] hover:text-[#F3F6F8]"
             title="Toggle fullscreen"
+            aria-label={fullscreen ? 'Exit fullscreen view' : 'Enter fullscreen view'}
+            aria-pressed={fullscreen}
           >
-            {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            {fullscreen ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -215,14 +248,16 @@ export const DigitalTwinPage: React.FC = () => {
                 />
               }
             >
-              <FactoryScene3D
-                machines={machines}
-                selectedId={selectedId}
-                zoneFilter={zoneFilter}
-                statusFilter={statusFilter}
-                cameraResetKey={cameraResetKey}
-                onSelect={(id) => setSelectedId(id || null)}
-              />
+              <Suspense fallback={<LoadingState label="Initializing 3D factory scene..." />}>
+                <FactoryScene3D
+                  machines={machines}
+                  selectedId={selectedId}
+                  zoneFilter={zoneFilter}
+                  statusFilter={statusFilter}
+                  cameraResetKey={cameraResetKey}
+                  onSelect={(id) => setSelectedId(id || null)}
+                />
+              </Suspense>
             </WebGLErrorBoundary>
           ) : (
             <FactoryMap2D
@@ -237,7 +272,10 @@ export const DigitalTwinPage: React.FC = () => {
 
         {/* Slide-Over Machine Information Drawer */}
         {selectedMachine && (
-          <aside className="flex w-full max-h-[52dvh] lg:max-h-none lg:w-80 shrink-0 flex-col border-t lg:border-t-0 lg:border-l border-[#34414C] bg-[#171D23] p-4 overflow-y-auto">
+          <aside
+            aria-label={`${selectedMachine.machineId} details panel`}
+            className="flex w-full max-h-[52dvh] lg:max-h-none lg:w-80 shrink-0 flex-col border-t lg:border-t-0 lg:border-l border-[#34414C] bg-[#171D23] p-4 overflow-y-auto"
+          >
             <div className="flex items-start justify-between gap-2 border-b border-[#34414C] pb-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -251,8 +289,13 @@ export const DigitalTwinPage: React.FC = () => {
                 </h4>
                 <p className="text-[11px] text-[#9BAAB6]">{selectedMachine.productionStage}</p>
               </div>
-              <button onClick={() => setSelectedId(null)} className="text-[#9BAAB6] hover:text-[#F3F6F8]">
-                <X className="h-4 w-4" />
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="rounded p-1 text-[#9BAAB6] hover:text-[#F3F6F8]"
+                aria-label={`Close ${selectedMachine.machineId} details`}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 

@@ -49,15 +49,15 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-[#101418] px-3 py-6 sm:px-4 sm:py-10">
+    <main className="flex min-h-[100dvh] items-center justify-center bg-[#101418] px-3 py-6 sm:px-4 sm:py-10">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-xl border border-[#34414C] bg-[#171D23] shadow-2xl md:grid-cols-2">
         {/* Brand Panel */}
         <div className="flex flex-col justify-between border-b border-[#34414C] bg-[#202830] p-5 sm:p-8 md:border-b-0 md:border-r">
           <div>
             <ForgeLogo />
-            <h2 className="mt-5 sm:mt-6 text-xl sm:text-2xl font-bold text-[#F3F6F8]">
+            <h1 className="mt-5 sm:mt-6 text-xl sm:text-2xl font-bold text-[#F3F6F8]">
               The Self-Learning Industrial Factory
-            </h2>
+            </h1>
             <p className="mt-2 text-sm text-[#9BAAB6]">
               Monitor. Predict. Optimize. Evolve. Real-time automotive digital twin, statistical
               anomaly intelligence, OR-Tools scheduling, and Groq Factory Copilot.
@@ -94,9 +94,11 @@ export const LoginPage: React.FC = () => {
 
         {/* Form Panel */}
         <div className="p-5 sm:p-8">
-          <div className="flex gap-2 border-b border-[#34414C] pb-4">
+          <div role="tablist" aria-label="Authentication mode" className="flex gap-2 border-b border-[#34414C] pb-4">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
               onClick={() => setMode('login')}
               className={`rounded px-3 py-1.5 text-xs font-semibold ${
                 mode === 'login' ? 'bg-[#00D5FF] text-[#101418]' : 'text-[#9BAAB6]'
@@ -106,6 +108,8 @@ export const LoginPage: React.FC = () => {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
               onClick={() => setMode('register')}
               className={`rounded px-3 py-1.5 text-xs font-semibold ${
                 mode === 'register' ? 'bg-[#00D5FF] text-[#101418]' : 'text-[#9BAAB6]'
@@ -115,12 +119,16 @@ export const LoginPage: React.FC = () => {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-medium text-[#9BAAB6]">Full Name</label>
+                <label htmlFor="login-name" className="block text-xs font-medium text-[#9BAAB6]">
+                  Full Name
+                </label>
                 <input
+                  id="login-name"
                   type="text"
+                  autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Alex Mercer"
@@ -130,33 +138,52 @@ export const LoginPage: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#9BAAB6]">Work Email</label>
+              <label htmlFor="login-email" className="block text-xs font-medium text-[#9BAAB6]">
+                Work Email
+              </label>
               <input
+                id="login-email"
                 type="email"
+                autoComplete="email"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'login-email-error' : undefined}
                 {...register('email')}
                 placeholder="admin@forgesphere.local"
                 className="mt-1 w-full rounded border border-[#34414C] bg-[#101418] px-3 py-2 text-sm text-[#F3F6F8] focus:border-[#00D5FF] focus:outline-none"
               />
               {errors.email && (
-                <p className="mt-1 text-xs text-[#F04438]">{errors.email.message}</p>
+                <p id="login-email-error" role="alert" className="mt-1 text-xs text-[#F04438]">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#9BAAB6]">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-medium text-[#9BAAB6]">
+                Password
+              </label>
               <input
+                id="login-password"
                 type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
                 {...register('password')}
                 placeholder="••••••••••••"
                 className="mt-1 w-full rounded border border-[#34414C] bg-[#101418] px-3 py-2 text-sm text-[#F3F6F8] focus:border-[#00D5FF] focus:outline-none"
               />
               {errors.password && (
-                <p className="mt-1 text-xs text-[#F04438]">{errors.password.message}</p>
+                <p id="login-password-error" role="alert" className="mt-1 text-xs text-[#F04438]">
+                  {errors.password.message}
+                </p>
               )}
             </div>
 
             {error && (
-              <div className="rounded border border-[#F04438]/40 bg-[#F04438]/10 px-3 py-2 text-xs text-[#F04438]">
+              <div
+                role="alert"
+                className="rounded border border-[#F04438]/40 bg-[#F04438]/10 px-3 py-2 text-xs text-[#F04438]"
+              >
                 {error}
               </div>
             )}
@@ -175,6 +202,6 @@ export const LoginPage: React.FC = () => {
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 };

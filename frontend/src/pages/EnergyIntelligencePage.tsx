@@ -73,7 +73,11 @@ export const EnergyIntelligencePage: React.FC = () => {
           <h3 className="mb-3 text-sm font-semibold text-[#F3F6F8]">
             Machine-Wise Active vs Idle Energy (kWh)
           </h3>
-          <div className="h-64 w-full">
+          <div
+            className="h-64 w-full"
+            role="region"
+            aria-label="Machine-wise active vs idle energy bar chart"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={e.machineBreakdown}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#34414C" vertical={false} />
@@ -98,7 +102,11 @@ export const EnergyIntelligencePage: React.FC = () => {
               Holt Exponential Smoothing
             </span>
           </div>
-          <div className="h-64 w-full">
+          <div
+            className="h-64 w-full"
+            role="region"
+            aria-label="Mathematical energy consumption forecast line chart"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={e.forecast}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#34414C" />
@@ -132,14 +140,15 @@ export const EnergyIntelligencePage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="scada-panel overflow-x-auto lg:col-span-2">
           <table className="min-w-[580px] w-full text-left text-xs">
+            <caption className="sr-only">Per-machine energy efficiency metrics</caption>
             <thead className="border-b border-[#34414C] bg-[#202830] text-[11px] uppercase text-[#9BAAB6]">
               <tr>
-                <th className="px-3 py-2.5">Machine</th>
-                <th className="px-3 py-2.5">Total kWh</th>
-                <th className="px-3 py-2.5">Idle Share</th>
-                <th className="px-3 py-2.5">kWh / Unit</th>
-                <th className="px-3 py-2.5">Peak kW</th>
-                <th className="px-3 py-2.5">Status</th>
+                <th scope="col" className="px-3 py-2.5">Machine</th>
+                <th scope="col" className="px-3 py-2.5">Total kWh</th>
+                <th scope="col" className="px-3 py-2.5">Idle Share</th>
+                <th scope="col" className="px-3 py-2.5">kWh / Unit</th>
+                <th scope="col" className="px-3 py-2.5">Peak kW</th>
+                <th scope="col" className="px-3 py-2.5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#34414C]/60">

@@ -1,8 +1,58 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, History, MessageSquarePlus, Send, Terminal, Trash2, X } from 'lucide-react';
 import { api, unwrap } from '../services/api';
 import { LoadingState } from '../components/common/UiFeedback';
+
+function renderFormattedLine(line: string, lineIdx: number): React.ReactNode {
+  const tokens = line.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <React.Fragment key={lineIdx}>
+      {tokens.map((part, idx) =>
+        part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+          <strong key={idx} className="font-semibold text-[#F3F6F8]">
+            {part.slice(2, -2)}
+          </strong>
+        ) : (
+          <React.Fragment key={idx}>{part}</React.Fragment>
+        )
+      )}
+    </React.Fragment>
+  );
+}
+
+function FormattedCopilotMessage({ content }: { content: string }) {
+  const lines = content.split('\n');
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const trimmed = rawLine.trimStart();
+        if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1">
+              <span aria-hidden="true" className="text-[#00D5FF]">
+                •
+              </span>
+              <span>{renderFormattedLine(trimmed.slice(2), idx)}</span>
+            </div>
+          );
+        }
+        if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
+          const text = trimmed.replace(/^#{2,3}\s+/, '');
+          return (
+            <div key={idx} className="pt-1 font-semibold text-[#00D5FF]">
+              {renderFormattedLine(text, idx)}
+            </div>
+          );
+        }
+        if (rawLine.trim() === '') {
+          return <div key={idx} className="h-1" />;
+        }
+        return <p key={idx}>{renderFormattedLine(rawLine, idx)}</p>;
+      })}
+    </div>
+  );
+}
 
 interface CopilotMessage {
   role: 'user' | 'assistant';
@@ -37,6 +87,15 @@ export const FactoryCopilotPage: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [localMessages, setLocalMessages] = useState<CopilotMessage[]>([]);
   const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileSessionsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSessionsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileSessionsOpen]);
 
   const convosQuery = useQuery({
     queryKey: ['copilot-conversations'],
@@ -121,6 +180,9 @@ export const FactoryCopilotPage: React.FC = () => {
     <div className="relative flex flex-col lg:grid h-[calc(100dvh-7.25rem)] sm:h-[calc(100dvh-8rem)] min-h-[480px] grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Conversations Sidebar (Desktop pinned + Mobile toggleable overlay) */}
       <aside
+        role={mobileSessionsOpen ? 'dialog' : undefined}
+        aria-modal={mobileSessionsOpen ? 'true' : undefined}
+        aria-label="Copilot conversation sessions"
         className={`${
           mobileSessionsOpen
             ? 'fixed inset-0 z-40 flex bg-black/60 p-3 lg:static lg:bg-transparent lg:p-0'
@@ -130,26 +192,29 @@ export const FactoryCopilotPage: React.FC = () => {
         <div className="scada-panel flex h-full w-72 max-w-[85vw] lg:w-full flex-col p-3 overflow-hidden">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => {
                 startNewChat();
                 setMobileSessionsOpen(false);
               }}
               className="flex flex-1 items-center justify-center gap-2 rounded bg-[#00D5FF] py-2 text-xs font-semibold text-[#101418] hover:bg-[#00A9CC]"
             >
-              <MessageSquarePlus className="h-4 w-4" /> New Operations Session
+              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" /> New Operations Session
             </button>
             <button
+              type="button"
               onClick={() => setMobileSessionsOpen(false)}
               className="rounded border border-[#34414C] p-2 text-[#9BAAB6] lg:hidden"
               aria-label="Close sessions"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="mt-3 flex items-center justify-between text-[11px] text-[#9BAAB6]">
-            <span>Response Language</span>
+            <label htmlFor="copilot-language-select">Response Language</label>
             <select
+              id="copilot-language-select"
               value={language}
               onChange={(e) => setLanguage(e.target.value as 'en' | 'hi' | 'mr')}
               className="rounded border border-[#34414C] bg-[#101418] px-2 py-1 text-xs text-[#F3F6F8]"
@@ -171,19 +236,23 @@ export const FactoryCopilotPage: React.FC = () => {
                 }`}
               >
                 <button
+                  type="button"
                   onClick={() => {
                     selectConversation(c);
                     setMobileSessionsOpen(false);
                   }}
+                  aria-current={activeConvoId === c.conversationId ? 'true' : undefined}
                   className="min-w-0 flex-1 truncate text-left text-[#F3F6F8]"
                 >
                   {c.title}
                 </button>
                 <button
+                  type="button"
                   onClick={() => void deleteConversation(c.conversationId)}
+                  aria-label={`Delete conversation ${c.title}`}
                   className="ml-2 text-[#9BAAB6] hover:text-[#F04438]"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -200,11 +269,14 @@ export const FactoryCopilotPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#34414C] px-3 py-2.5 sm:px-4 sm:py-3">
           <div className="flex items-center gap-2 min-w-0">
             <button
+              type="button"
               onClick={() => setMobileSessionsOpen(true)}
               className="rounded border border-[#34414C] bg-[#202830] p-1.5 text-[#00D5FF] lg:hidden"
               title="Sessions & language"
+              aria-label="Open conversation sessions and language settings"
+              aria-expanded={mobileSessionsOpen}
             >
-              <History className="h-4 w-4" />
+              <History className="h-4 w-4" aria-hidden="true" />
             </button>
             <Bot className="hidden sm:block h-5 w-5 shrink-0 text-[#00D5FF]" />
             <div className="min-w-0">
@@ -220,7 +292,12 @@ export const FactoryCopilotPage: React.FC = () => {
         </div>
 
         {/* Message Stream */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        <div
+          role="log"
+          aria-live="polite"
+          aria-label="Copilot conversation transcript"
+          className="flex-1 space-y-4 overflow-y-auto p-4"
+        >
           {localMessages.length === 0 ? (
             <div className="flex min-h-full flex-col items-center justify-center gap-4 sm:gap-5 text-center py-4">
               <div className="max-w-lg">
@@ -235,6 +312,7 @@ export const FactoryCopilotPage: React.FC = () => {
               <div className="grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
                 {SAMPLE_PROMPTS.map((p) => (
                   <button
+                    type="button"
                     key={p}
                     onClick={() => void sendMessage(p)}
                     className="rounded-md border border-[#34414C] bg-[#202830] p-3 text-left text-xs text-[#F3F6F8] hover:border-[#00D5FF]"
@@ -253,17 +331,17 @@ export const FactoryCopilotPage: React.FC = () => {
                 }`}
               >
                 <div
-                  className={`max-w-[92%] sm:max-w-3xl break-words rounded-lg border px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[92%] sm:max-w-3xl break-words rounded-lg border px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs leading-relaxed ${
                     msg.role === 'user'
                       ? 'border-[#00D5FF]/50 bg-[#00D5FF]/15 text-[#F3F6F8]'
                       : 'border-[#34414C] bg-[#202830] text-[#F3F6F8]'
                   }`}
                 >
-                  {msg.content}
+                  <FormattedCopilotMessage content={msg.content} />
 
                   {msg.toolCalls && msg.toolCalls.length > 0 && (
                     <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#34414C] pt-2">
-                      <Terminal className="h-3 w-3 text-[#00D5FF]" />
+                      <Terminal className="h-3 w-3 text-[#00D5FF]" aria-hidden="true" />
                       <span className="text-[10px] text-[#9BAAB6]">Tools queried:</span>
                       {msg.toolCalls.map((tc, idx) => (
                         <span
@@ -284,7 +362,7 @@ export const FactoryCopilotPage: React.FC = () => {
             ))
           )}
           {sending && (
-            <div className="text-xs italic text-[#00D5FF]">
+            <div role="status" className="text-xs italic text-[#00D5FF]">
               Querying factory tools and compiling evidence-backed analysis...
             </div>
           )}
@@ -298,7 +376,11 @@ export const FactoryCopilotPage: React.FC = () => {
           }}
           className="flex items-center gap-2 border-t border-[#34414C] bg-[#171D23] p-3"
         >
+          <label htmlFor="copilot-prompt-input" className="sr-only">
+            Ask Factory Copilot
+          </label>
           <input
+            id="copilot-prompt-input"
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -310,7 +392,7 @@ export const FactoryCopilotPage: React.FC = () => {
             disabled={sending || !input.trim()}
             className="flex items-center gap-1.5 rounded bg-[#00D5FF] px-4 py-2.5 text-xs font-semibold text-[#101418] hover:bg-[#00A9CC] disabled:opacity-50"
           >
-            <Send className="h-3.5 w-3.5" /> Ask
+            <Send className="h-3.5 w-3.5" aria-hidden="true" /> Ask
           </button>
         </form>
       </section>

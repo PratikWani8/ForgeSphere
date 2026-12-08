@@ -78,6 +78,7 @@ export const DecisionCenterPage: React.FC = () => {
         </div>
         <div className="flex w-full sm:w-auto flex-col sm:flex-row flex-wrap gap-2 text-xs">
           <select
+            aria-label="Filter recommendations by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full sm:w-auto rounded border border-[#34414C] bg-[#101418] px-3 py-1.5 text-[#F3F6F8]"
@@ -90,6 +91,7 @@ export const DecisionCenterPage: React.FC = () => {
             <option value="Rejected">Rejected</option>
           </select>
           <select
+            aria-label="Filter recommendations by category"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="w-full sm:w-auto rounded border border-[#34414C] bg-[#101418] px-3 py-1.5 text-[#F3F6F8]"
@@ -132,22 +134,25 @@ export const DecisionCenterPage: React.FC = () => {
                 {canAct && rec.status === 'Pending' && (
                   <div className="flex flex-wrap gap-2 text-xs">
                     <button
+                      type="button"
                       onClick={() => void updateStatus(rec, 'Approved', Boolean(rec.machineId))}
                       className="flex items-center gap-1 rounded bg-[#32D583] px-3 py-1.5 font-semibold text-[#101418] hover:opacity-90"
                     >
-                      <Wrench className="h-3.5 w-3.5" /> Approve & Schedule WO
+                      <Wrench className="h-3.5 w-3.5" aria-hidden="true" /> Approve & Schedule WO
                     </button>
                     <button
+                      type="button"
                       onClick={() => void updateStatus(rec, 'Approved', false)}
                       className="flex items-center gap-1 rounded border border-[#00D5FF] px-3 py-1.5 font-semibold text-[#00D5FF]"
                     >
-                      <Check className="h-3.5 w-3.5" /> Approve Only
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" /> Approve Only
                     </button>
                     <button
+                      type="button"
                       onClick={() => void updateStatus(rec, 'Rejected', false)}
                       className="flex items-center gap-1 rounded border border-[#F04438]/60 px-3 py-1.5 text-[#F04438]"
                     >
-                      <X className="h-3.5 w-3.5" /> Reject
+                      <X className="h-3.5 w-3.5" aria-hidden="true" /> Reject
                     </button>
                   </div>
                 )}

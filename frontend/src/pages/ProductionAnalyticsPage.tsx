@@ -254,20 +254,33 @@ export const ProductionAnalyticsPage: React.FC = () => {
           <h3 className="text-sm font-semibold text-[#F3F6F8]">Production Orders</h3>
           {canManage && (
             <form onSubmit={(e) => void handleCreateOrder(e)} className="grid w-full grid-cols-1 gap-2 text-xs sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+              <label htmlFor="prod-component-input" className="sr-only">
+                Automotive Component Name
+              </label>
               <input
+                id="prod-component-input"
                 type="text"
                 value={newProduct}
                 onChange={(e) => setNewProduct(e.target.value)}
                 className="w-full sm:w-64 rounded border border-[#34414C] bg-[#101418] px-2.5 py-1.5 text-[#F3F6F8]"
                 placeholder="Automotive Component"
               />
+              <label htmlFor="prod-qty-input" className="sr-only">
+                Order Quantity
+              </label>
               <input
+                id="prod-qty-input"
                 type="number"
+                min={1}
                 value={newQty}
                 onChange={(e) => setNewQty(Number(e.target.value))}
                 className="w-full sm:w-20 rounded border border-[#34414C] bg-[#101418] px-2 py-1.5 font-mono text-[#F3F6F8]"
               />
+              <label htmlFor="prod-priority-select" className="sr-only">
+                Order Priority
+              </label>
               <select
+                id="prod-priority-select"
                 value={newPriority}
                 onChange={(e) => setNewPriority(e.target.value as 'low' | 'medium' | 'high' | 'urgent')}
                 className="w-full sm:w-auto rounded border border-[#34414C] bg-[#101418] px-2 py-1.5 text-[#F3F6F8]"
@@ -289,14 +302,15 @@ export const ProductionAnalyticsPage: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="min-w-[640px] w-full text-left text-xs">
+            <caption className="sr-only">Production orders schedule and progress</caption>
             <thead className="border-b border-[#34414C] bg-[#202830] text-[11px] uppercase text-[#9BAAB6]">
               <tr>
-                <th className="px-3 py-2.5">Order ID</th>
-                <th className="px-3 py-2.5">Automotive Component</th>
-                <th className="px-3 py-2.5">Priority</th>
-                <th className="px-3 py-2.5">Progress</th>
-                <th className="px-3 py-2.5">Due Date</th>
-                <th className="px-3 py-2.5">Status</th>
+                <th scope="col" className="px-3 py-2.5">Order ID</th>
+                <th scope="col" className="px-3 py-2.5">Automotive Component</th>
+                <th scope="col" className="px-3 py-2.5">Priority</th>
+                <th scope="col" className="px-3 py-2.5">Progress</th>
+                <th scope="col" className="px-3 py-2.5">Due Date</th>
+                <th scope="col" className="px-3 py-2.5">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#34414C]/60">

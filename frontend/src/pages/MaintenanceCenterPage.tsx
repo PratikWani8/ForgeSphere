@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Plus, Wrench } from 'lucide-react';
 import { api, unwrap } from '../services/api';
@@ -24,6 +24,15 @@ export const MaintenanceCenterPage: React.FC = () => {
     'Spindle bearings inspected, calibrated, and verified for restart.'
   );
   const [applyMaintReset, setApplyMaintReset] = useState(true);
+
+  useEffect(() => {
+    if (!completionModalWo) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCompletionModalWo(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [completionModalWo]);
 
   const woQuery = useQuery({
     queryKey: ['maintenance-work-orders', statusFilter],
@@ -101,6 +110,7 @@ export const MaintenanceCenterPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
             <select
+              aria-label="Target machine"
               value={machineId}
               onChange={(e) => setMachineId(e.target.value)}
               className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
@@ -112,6 +122,7 @@ export const MaintenanceCenterPage: React.FC = () => {
               ))}
             </select>
             <select
+              aria-label="Maintenance type"
               value={maintenanceType}
               onChange={(e) => setMaintenanceType(e.target.value as typeof maintenanceType)}
               className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
@@ -122,6 +133,7 @@ export const MaintenanceCenterPage: React.FC = () => {
               <option value="inspection">Inspection</option>
             </select>
             <select
+              aria-label="Work order priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as typeof priority)}
               className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
@@ -132,6 +144,7 @@ export const MaintenanceCenterPage: React.FC = () => {
               <option value="critical">Critical</option>
             </select>
             <input
+              aria-label="Assigned technician"
               type="text"
               value={technician}
               onChange={(e) => setTechnician(e.target.value)}
@@ -142,10 +155,14 @@ export const MaintenanceCenterPage: React.FC = () => {
               type="submit"
               className="flex items-center justify-center gap-1.5 rounded bg-[#00D5FF] px-3 py-2 font-semibold text-[#101418] hover:bg-[#00A9CC]"
             >
-              <Plus className="h-4 w-4" /> Create Work Order
+              <Plus className="h-4 w-4" aria-hidden="true" /> Create Work Order
             </button>
           </div>
+          <label htmlFor="wo-description-input" className="sr-only">
+            Work order description
+          </label>
           <input
+            id="wo-description-input"
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -163,6 +180,7 @@ export const MaintenanceCenterPage: React.FC = () => {
             Maintenance Work Orders ({woQuery.data.length})
           </h3>
           <select
+            aria-label="Filter work orders by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded border border-[#34414C] bg-[#101418] px-3 py-1.5 text-xs text-[#F3F6F8]"
@@ -248,16 +266,25 @@ export const MaintenanceCenterPage: React.FC = () => {
 
       {/* Completion Dialog */}
       {completionModalWo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wo-complete-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
           <div className="w-full max-w-md rounded-lg border border-[#34414C] bg-[#171D23] p-5 space-y-4 text-xs">
-            <h4 className="text-sm font-semibold text-[#F3F6F8]">
+            <h4 id="wo-complete-title" className="text-sm font-semibold text-[#F3F6F8]">
               Complete Work Order {completionModalWo.workOrderId} ({completionModalWo.machineId})
             </h4>
             <p className="text-[#9BAAB6]">
               Completing maintenance logs service history without artificially resetting health to 100.
               Post-maintenance telemetry cycles will evaluate recovery.
             </p>
+            <label htmlFor="wo-completion-notes" className="block text-[11px] font-medium text-[#9BAAB6]">
+              Completion & Inspection Notes
+            </label>
             <textarea
+              id="wo-completion-notes"
               rows={3}
               value={completionNotes}
               onChange={(e) => setCompletionNotes(e.target.value)}
@@ -273,12 +300,14 @@ export const MaintenanceCenterPage: React.FC = () => {
             </label>
             <div className="flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setCompletionModalWo(null)}
                 className="rounded border border-[#34414C] px-3 py-1.5 text-[#9BAAB6]"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() =>
                   void transitionStatus(
                     completionModalWo,

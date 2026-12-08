@@ -105,8 +105,11 @@ export const SettingsPage: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-[#9BAAB6]">Electricity Tariff ($/kWh)</label>
+                <label htmlFor="settings-tariff-input" className="text-[#9BAAB6]">
+                  Electricity Tariff ($/kWh)
+                </label>
                 <input
+                  id="settings-tariff-input"
                   type="number"
                   step="0.01"
                   defaultValue={factory.configuration.electricityRatePerKwh}
@@ -115,8 +118,11 @@ export const SettingsPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[#9BAAB6]">Target OEE (%)</label>
+                <label htmlFor="settings-oee-input" className="text-[#9BAAB6]">
+                  Target OEE (%)
+                </label>
                 <input
+                  id="settings-oee-input"
                   type="number"
                   defaultValue={factory.configuration.targetOeePct}
                   onChange={(e) => setTargetOee(e.target.value)}

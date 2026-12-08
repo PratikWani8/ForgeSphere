@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileBarChart, FileText } from 'lucide-react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { api, unwrap } from '../services/api';
 import { MachineItem } from '../types';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/common/UiFeedback';
@@ -83,8 +81,12 @@ export const ReportsInsightsPage: React.FC = () => {
     window.URL.revokeObjectURL(url);
   };
 
-  const exportPdf = (rep: ReportItem) => {
-    const doc = new jsPDF({ orientation: 'landscape' });
+  const exportPdf = async (rep: ReportItem) => {
+    const [{ default: JsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
+    const doc = new JsPDF({ orientation: 'landscape' });
     doc.setFontSize(16);
     doc.text(`ForgeSphere — ${rep.title}`, 14, 18);
     doc.setFontSize(10);
@@ -125,49 +127,69 @@ export const ReportsInsightsPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
-          <select
-            value={reportType}
-            onChange={(e) => setReportType(e.target.value)}
-            className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8] sm:col-span-2"
-          >
-            {REPORT_TYPES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+          <div className="sm:col-span-2">
+            <label htmlFor="report-type-select" className="mb-1 block text-[11px] font-medium text-[#9BAAB6]">
+              Report Type
+            </label>
+            <select
+              id="report-type-select"
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value)}
+              className="w-full rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
+            >
+              {REPORT_TYPES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <select
-            value={preset}
-            onChange={(e) => setPreset(e.target.value as typeof preset)}
-            className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
-          >
-            <option value="daily">Daily (24h)</option>
-            <option value="weekly">Weekly (7d)</option>
-            <option value="monthly">Monthly (30d)</option>
-            <option value="custom">Custom Range</option>
-          </select>
+          <div>
+            <label htmlFor="report-preset-select" className="mb-1 block text-[11px] font-medium text-[#9BAAB6]">
+              Time Range
+            </label>
+            <select
+              id="report-preset-select"
+              value={preset}
+              onChange={(e) => setPreset(e.target.value as typeof preset)}
+              className="w-full rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
+            >
+              <option value="daily">Daily (24h)</option>
+              <option value="weekly">Weekly (7d)</option>
+              <option value="monthly">Monthly (30d)</option>
+              <option value="custom">Custom Range</option>
+            </select>
+          </div>
 
-          <select
-            value={machineId}
-            onChange={(e) => setMachineId(e.target.value)}
-            className="rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
-          >
-            <option value="">All Machines</option>
-            {(machinesQuery.data || []).map((m) => (
-              <option key={m.machineId} value={m.machineId}>
-                {m.machineId}
-              </option>
-            ))}
-          </select>
+          <div>
+            <label htmlFor="report-machine-select" className="mb-1 block text-[11px] font-medium text-[#9BAAB6]">
+              Machine Filter
+            </label>
+            <select
+              id="report-machine-select"
+              value={machineId}
+              onChange={(e) => setMachineId(e.target.value)}
+              className="w-full rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
+            >
+              <option value="">All Machines</option>
+              {(machinesQuery.data || []).map((m) => (
+                <option key={m.machineId} value={m.machineId}>
+                  {m.machineId}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <button
-            type="submit"
-            disabled={generating}
-            className="rounded bg-[#00D5FF] px-3 py-2 font-semibold text-[#101418] hover:bg-[#00A9CC] disabled:opacity-50"
-          >
-            {generating ? 'Compiling...' : 'Generate Report'}
-          </button>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={generating}
+              className="w-full rounded bg-[#00D5FF] px-3 py-2 font-semibold text-[#101418] hover:bg-[#00A9CC] disabled:opacity-50"
+            >
+              {generating ? 'Compiling...' : 'Generate Report'}
+            </button>
+          </div>
         </div>
 
         {preset === 'custom' && (
@@ -201,8 +223,10 @@ export const ReportsInsightsPage: React.FC = () => {
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {(reportsQuery.data || []).map((rep) => (
                 <button
+                  type="button"
                   key={rep.reportId}
                   onClick={() => setSelectedReport(rep)}
+                  aria-pressed={active?.reportId === rep.reportId}
                   className={`w-full rounded border p-3 text-left text-xs ${
                     active?.reportId === rep.reportId
                       ? 'border-[#00D5FF] bg-[#202830]'
@@ -236,16 +260,18 @@ export const ReportsInsightsPage: React.FC = () => {
                 </div>
                 <div className="flex gap-2 text-xs">
                   <button
+                    type="button"
                     onClick={() => void exportCsv(active)}
                     className="flex items-center gap-1.5 rounded border border-[#00D5FF] px-3 py-1.5 text-[#00D5FF] hover:bg-[#00D5FF]/10"
                   >
-                    <Download className="h-3.5 w-3.5" /> Export CSV
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
                   </button>
                   <button
-                    onClick={() => exportPdf(active)}
+                    type="button"
+                    onClick={() => void exportPdf(active)}
                     className="flex items-center gap-1.5 rounded bg-[#00D5FF] px-3 py-1.5 font-semibold text-[#101418]"
                   >
-                    <FileText className="h-3.5 w-3.5" /> Export PDF
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" /> Export PDF
                   </button>
                 </div>
               </div>
@@ -264,10 +290,11 @@ export const ReportsInsightsPage: React.FC = () => {
               {active.rows.length > 0 && (
                 <div className="overflow-x-auto max-h-80">
                   <table className="min-w-[540px] w-full text-left text-xs">
+                    <caption className="sr-only">{active.title} telemetry data rows</caption>
                     <thead className="border-b border-[#34414C] bg-[#202830] text-[10px] uppercase text-[#9BAAB6]">
                       <tr>
                         {Object.keys(active.rows[0]).map((col) => (
-                          <th key={col} className="px-2.5 py-2">
+                          <th scope="col" key={col} className="px-2.5 py-2">
                             {col}
                           </th>
                         ))}

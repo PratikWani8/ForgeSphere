@@ -159,8 +159,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="text-[#9BAAB6]">Scenario Name</label>
+              <label htmlFor="sim-scenario-name" className="text-[#9BAAB6]">
+                Scenario Name
+              </label>
               <input
+                id="sim-scenario-name"
                 type="text"
                 value={scenarioName}
                 onChange={(e) => setScenarioName(e.target.value)}
@@ -170,8 +173,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[#9BAAB6]">Scenario Type</label>
+              <label htmlFor="sim-scenario-type" className="text-[#9BAAB6]">
+                Scenario Type
+              </label>
               <select
+                id="sim-scenario-type"
                 value={scenarioType}
                 onChange={(e) => setScenarioType(e.target.value)}
                 className="mt-1 w-full rounded border border-[#34414C] bg-[#101418] px-3 py-2 text-[#F3F6F8]"
@@ -186,8 +192,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-[#9BAAB6]">Primary Machine</label>
+                <label htmlFor="sim-machine-select" className="text-[#9BAAB6]">
+                  Primary Machine
+                </label>
                 <select
+                  id="sim-machine-select"
                   value={affectedMachineId}
                   onChange={(e) => setAffectedMachineId(e.target.value)}
                   className="mt-1 w-full rounded border border-[#34414C] bg-[#101418] px-2.5 py-2 text-[#F3F6F8]"
@@ -200,8 +209,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="text-[#9BAAB6]">Duration (hours)</label>
+                <label htmlFor="sim-duration-hours" className="text-[#9BAAB6]">
+                  Duration (hours)
+                </label>
                 <input
+                  id="sim-duration-hours"
                   type="number"
                   min={1}
                   max={168}
@@ -214,8 +226,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div>
-                <label className="text-[#9BAAB6]">Severity (0.1–1)</label>
+                <label htmlFor="sim-severity" className="text-[#9BAAB6]">
+                  Severity (0.1–1)
+                </label>
                 <input
+                  id="sim-severity"
                   type="number"
                   step={0.05}
                   min={0.1}
@@ -226,8 +241,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[#9BAAB6]">Demand Mult</label>
+                <label htmlFor="sim-demand-mult" className="text-[#9BAAB6]">
+                  Demand Mult
+                </label>
                 <input
+                  id="sim-demand-mult"
                   type="number"
                   step={0.1}
                   min={0.2}
@@ -238,8 +256,11 @@ export const WhatIfSimulatorPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[#9BAAB6]">Seed</label>
+                <label htmlFor="sim-seed" className="text-[#9BAAB6]">
+                  Seed
+                </label>
                 <input
+                  id="sim-seed"
                   type="number"
                   value={seed}
                   onChange={(e) => setSeed(Number(e.target.value))}
@@ -253,7 +274,7 @@ export const WhatIfSimulatorPage: React.FC = () => {
               disabled={running}
               className="flex w-full items-center justify-center gap-2 rounded bg-[#00D5FF] py-2.5 font-semibold text-[#101418] hover:bg-[#00A9CC] disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
+              <Play className="h-4 w-4" aria-hidden="true" />
               {running ? 'Running Snapshot Simulation...' : 'Simulate Scenario'}
             </button>
           </div>

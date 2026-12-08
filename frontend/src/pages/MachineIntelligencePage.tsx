@@ -155,11 +155,12 @@ export const MachineIntelligencePage: React.FC = () => {
           </span>
         </div>
         <button
+          type="button"
           onClick={() => void triggerManualAnalysis()}
           disabled={analyzing}
           className="flex w-full sm:w-auto items-center justify-center gap-1.5 rounded bg-[#00D5FF] px-3 py-1.5 font-semibold text-[#101418] hover:bg-[#00A9CC] disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${analyzing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${analyzing ? 'animate-spin' : ''}`} aria-hidden="true" />
           Re-Analyze {selectedId}
         </button>
       </div>
@@ -176,7 +177,9 @@ export const MachineIntelligencePage: React.FC = () => {
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
               {overview.leaderboard.map((m) => (
                 <button
+                  type="button"
                   key={m.machineId}
+                  aria-pressed={selectedId === m.machineId}
                   onClick={() => {
                     setSelectedId(m.machineId);
                     navigate(`/machines/${m.machineId}`);
