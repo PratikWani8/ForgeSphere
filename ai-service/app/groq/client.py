@@ -51,13 +51,30 @@ STRICT RELIABILITY & SAFETY RULES:
 class GroqCopilotService:
     def __init__(self) -> None:
         self.settings = get_settings()
+        self._client: AsyncGroq | None = None
+        self._client_config: tuple[str, float] | None = None
 
     def _create_client(self) -> AsyncGroq:
-        return AsyncGroq(
-            api_key=self.settings.groq_api_key,
-            timeout=self.settings.groq_timeout_seconds,
-            max_retries=0,  # handled cleanly via tenacity policy below
-        )
+        settings = get_settings()
+        cfg = (settings.groq_api_key, settings.groq_timeout_seconds)
+        if self._client is None or self._client_config != cfg:
+            self._client = AsyncGroq(
+                api_key=settings.groq_api_key,
+                timeout=settings.groq_timeout_seconds,
+                max_retries=0,  # handled cleanly via tenacity policy below
+            )
+            self._client_config = cfg
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            close_fn = getattr(self._client, "close", None)
+            if callable(close_fn):
+                res = close_fn()
+                if hasattr(res, "__await__"):
+                    await res
+            self._client = None
+            self._client_config = None
 
     async def chat(self, payload: CopilotChatRequest) -> CopilotChatResponse:
         now_iso = datetime.now(timezone.utc).isoformat()
