@@ -548,37 +548,42 @@ class SimulationEngine {
       }
     }
 
-    // Advance active production order progress incrementally
-    if (totalLineGoodUnits > 0) {
-      const activeOrder = await ProductionOrder.findOne({
-        factoryId,
-        status: 'in_progress',
-      }).sort({ priority: -1, dueDate: 1 });
-      if (activeOrder) {
-        const inc = Math.max(1, Math.round(totalLineGoodUnits));
-        activeOrder.completedQuantity = Math.min(
-          activeOrder.quantity,
-          activeOrder.completedQuantity + inc
-        );
-        activeOrder.goodQuantity = Math.min(activeOrder.quantity, activeOrder.goodQuantity + inc);
-        if (activeOrder.completedQuantity >= activeOrder.quantity) {
-          activeOrder.status = 'completed';
-        }
-        await activeOrder.save();
-      }
-    }
+    // Advance active production order progress & persist factory/sim status concurrently
+    const activeOrderPromise =
+      totalLineGoodUnits > 0
+        ? ProductionOrder.findOne({ factoryId, status: 'in_progress' })
+            .sort({ priority: -1, dueDate: 1 })
+            .then(async (activeOrder) => {
+              if (!activeOrder) return;
+              const inc = Math.max(1, Math.round(totalLineGoodUnits));
+              activeOrder.completedQuantity = Math.min(
+                activeOrder.quantity,
+                activeOrder.completedQuantity + inc
+              );
+              activeOrder.goodQuantity = Math.min(
+                activeOrder.quantity,
+                activeOrder.goodQuantity + inc
+              );
+              if (activeOrder.completedQuantity >= activeOrder.quantity) {
+                activeOrder.status = 'completed';
+              }
+              await activeOrder.save();
+            })
+        : Promise.resolve();
 
-    // Update overall Factory status
     const critCount = orderedMachines.filter(
       (m) => m.status === 'critical' || m.status === 'offline'
     ).length;
     const warnCount = orderedMachines.filter((m) => m.status === 'warning').length;
-    await Factory.findByIdAndUpdate(factoryId, {
-      status: critCount > 0 || warnCount >= 2 ? 'degraded' : 'operational',
-    });
-
     simState.markModified('machineOverrides');
-    await simState.save();
+
+    await Promise.all([
+      activeOrderPromise,
+      Factory.findByIdAndUpdate(factoryId, {
+        status: critCount > 0 || warnCount >= 2 ? 'degraded' : 'operational',
+      }),
+      simState.save(),
+    ]);
 
     if (emitSockets) {
       emitFactoryEvent(factoryId, 'production:updated', {
@@ -641,12 +646,16 @@ class SimulationEngine {
       const detectedByParam = new Map(anomResp.anomalies.map((a) => [a.parameter, a]));
 
       // Auto-resolve anomalies whose parameters returned normal
+      const resolvePromises: Promise<unknown>[] = [];
       for (const existing of activeAnomalies) {
         if (!detectedByParam.has(existing.parameter)) {
           existing.status = 'resolved';
           existing.resolvedAt = timestamp;
-          await existing.save();
+          resolvePromises.push(existing.save());
         }
+      }
+      if (resolvePromises.length > 0) {
+        await Promise.all(resolvePromises);
       }
 
       // Group/cooldown: update active anomalies or insert new ones
@@ -705,10 +714,7 @@ class SimulationEngine {
         }
       }
 
-      const recentAnomalyCount = await MachineAnomaly.countDocuments({
-        machineId: machine.machineId,
-        status: { $in: ['active', 'acknowledged'] },
-      });
+      const recentAnomalyCount = anomResp.anomalies.length;
 
       // 2. Explainable Machine Health Score
       const healthResp = await aiClient.analyzeMachineHealth<
@@ -784,23 +790,23 @@ class SimulationEngine {
         hoursSinceLastMaintenance: hoursSinceMaint,
       });
 
-      await FailureRiskRecord.create({
-        machineId: machine.machineId,
-        factoryId: machine.factoryId,
-        riskScore: riskResp.riskScore,
-        riskCategory: riskResp.category,
-        riskType: riskResp.riskType,
-        contributingFactors: riskResp.contributingFactors,
-        recommendedAction: riskResp.recommendedAction,
-        supportingTelemetry: riskResp.supportingTelemetry,
-        timestamp,
-      });
-
-      // 4. Mathematical RUL Estimation
-      const healthHistDocs = await MachineHealthRecord.find({ machineId: machine.machineId })
-        .sort({ timestamp: -1 })
-        .limit(20)
-        .lean();
+      const [, healthHistDocs] = await Promise.all([
+        FailureRiskRecord.create({
+          machineId: machine.machineId,
+          factoryId: machine.factoryId,
+          riskScore: riskResp.riskScore,
+          riskCategory: riskResp.category,
+          riskType: riskResp.riskType,
+          contributingFactors: riskResp.contributingFactors,
+          recommendedAction: riskResp.recommendedAction,
+          supportingTelemetry: riskResp.supportingTelemetry,
+          timestamp,
+        }),
+        MachineHealthRecord.find({ machineId: machine.machineId })
+          .sort({ timestamp: -1 })
+          .limit(20)
+          .lean(),
+      ]);
       const telByTs = new Map(
         chronologicalHistory.map((t) => [new Date(t.timestamp as Date).getTime(), t.operatingHours as number])
       );
@@ -859,6 +865,7 @@ class SimulationEngine {
       // 5. Evidence-backed Recommendation auto-generation (deduplicated)
       if (riskResp.riskScore >= 60 || healthResp.healthScore < 72) {
         const existingPending = await Recommendation.findOne({
+          factoryId: machine.factoryId,
           machineId: machine.machineId,
           status: { $in: ['Pending', 'Approved', 'In Progress'] },
           category: { $in: ['Predictive maintenance', 'Machine safety'] },
