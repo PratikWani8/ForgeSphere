@@ -367,3 +367,442 @@ def test_api_security_and_copilot_mock():
         assert "76.5" in body["reply"]
         assert body["toolCallsExecuted"][0]["name"] == "get_machine_health"
         assert body["tokenUsage"]["totalTokens"] == 300
+
+
+def test_adaptive_baselines_drift_and_safety_guards():
+    from app.intelligence.adaptive_baselines import evaluate_adaptive_baselines
+    from app.schemas.intelligence import AdaptiveBaselineRequest
+
+    # Insufficient samples -> no proposals
+    short = evaluate_adaptive_baselines(
+        AdaptiveBaselineRequest(
+            machineId="CNC-001",
+            applicableParameters=["temperature"],
+            historicalTelemetry=[{"temperature": 55.0}] * 5,
+            currentBaselines={"temperature": ParameterBaselineSpec(mean=52.0, stdDev=2.0, sampleCount=20)},
+            warningThresholds={},
+            criticalThresholds={},
+        )
+    )
+    assert short.proposals == []
+
+    # Persistent safe shift (~1.5 sigma) -> proposal requiring human approval
+    # Excessive excursion (>3 sigma) -> skipped (treated as anomaly, not baseline)
+    # Near warning limit -> skipped (safety guard)
+    hist = [{"temperature": 55.0, "vibration": 1.9, "torque": 74.0} for _ in range(15)]
+    res = evaluate_adaptive_baselines(
+        AdaptiveBaselineRequest(
+            machineId="CNC-001",
+            applicableParameters=["temperature", "vibration", "torque", "missing"],
+            historicalTelemetry=hist,
+            currentBaselines={
+                "temperature": ParameterBaselineSpec(mean=52.0, stdDev=2.0, sampleCount=25),
+                "vibration": ParameterBaselineSpec(mean=1.8, stdDev=0.3, sampleCount=25),
+                "torque": ParameterBaselineSpec(mean=68.0, stdDev=3.0, sampleCount=25),
+            },
+            warningThresholds={"torque": ThresholdBoundSpec(max=72.0)},
+            criticalThresholds={"temperature": ThresholdBoundSpec(max=85.0)},
+        )
+    )
+    assert [p.parameter for p in res.proposals] == ["temperature"]
+    assert res.proposals[0].requiresHumanApproval is True
+
+
+def test_detector_health_risk_rul_production_and_energy_branches():
+    # 1. Anomaly detector fallback regimes (baseline-only, range-only, generic, low/medium warn, EWMA shift)
+    det_res = detect_anomalies(
+        AnomalyAnalysisRequest(
+            machineId="PRESS-001",
+            applicableParameters=["pressure", "tempWarnOnly", "statSpike", "ewmaShift", "rawParam", "absent"],
+            currentTelemetry={
+                "pressure": 88.0,
+                "tempWarnOnly": 73.0,
+                "statSpike": 62.0,
+                "ewmaShift": 54.0,
+                "rawParam": 10.0,
+            },
+            historicalTelemetry=[
+                {"statSpike": 50.0, "ewmaShift": 50.0 + i * 0.8} for i in range(6)
+            ],
+            operatingRanges={
+                "pressure": ParameterRangeSpec(min=120, max=220, nominal=170, unit="bar"),
+                "statSpike": ParameterRangeSpec(min=40, max=60, nominal=50, unit="°C"),
+                "ewmaShift": ParameterRangeSpec(min=40, max=60, nominal=50, unit="°C"),
+            },
+            warningThresholds={
+                "pressure": ThresholdBoundSpec(min=105),
+                "tempWarnOnly": ThresholdBoundSpec(max=72),
+            },
+            criticalThresholds={"pressure": ThresholdBoundSpec(min=90)},
+            baselines={"pressure": ParameterBaselineSpec(mean=170.0, stdDev=8.0, sampleCount=20)},
+        )
+    )
+    by_p = {a.parameter: a for a in det_res.anomalies}
+    assert by_p["pressure"].severity == "critical"
+    assert by_p["tempWarnOnly"].detectionMethod == "machine_warning_threshold"
+    assert by_p["statSpike"].severity == "high"
+
+    # 2. Health scoring: offline, maintenance, trend worsening, and lower bound pressure penalty
+    off_h = calculate_machine_health(
+        MachineHealthRequest(
+            machineId="CNC-001",
+            status="offline",
+            applicableParameters=[],
+            currentTelemetry={},
+            operatingRanges={},
+            warningThresholds={},
+            criticalThresholds={},
+        )
+    )
+    assert off_h.healthScore == 0.0 and off_h.category == "offline"
+
+    maint_h = calculate_machine_health(
+        MachineHealthRequest(
+            machineId="PRESS-001",
+            status="maintenance",
+            applicableParameters=["pressure", "temperature"],
+            currentTelemetry={"pressure": 100.0, "temperature": 52.0},
+            historicalTelemetry=[
+                {"vibration": 1.0, "temperature": 45.0},
+                {"vibration": 1.2, "temperature": 48.0},
+                {"vibration": 1.5, "temperature": 50.0},
+                {"vibration": 1.8, "temperature": 54.0},
+                {"vibration": 2.1, "temperature": 56.0},
+            ],
+            operatingRanges={
+                "pressure": ParameterRangeSpec(min=120, max=220, nominal=170, unit="bar"),
+                "temperature": ParameterRangeSpec(min=35, max=75, nominal=52, unit="°C"),
+            },
+            warningThresholds={"pressure": ThresholdBoundSpec(min=110)},
+            criticalThresholds={"pressure": ThresholdBoundSpec(min=95)},
+        )
+    )
+    assert maint_h.category == "maintenance"
+
+    # 3. Failure risk branches: offline, maintenance, nominal low, critical pressure & increasing temp trend
+    assert (
+        calculate_failure_risk(
+            FailureRiskRequest(
+                machineId="X",
+                status="offline",
+                healthScore=0,
+                applicableParameters=[],
+                currentTelemetry={},
+                operatingRanges={},
+                warningThresholds={},
+                criticalThresholds={},
+            )
+        ).riskScore
+        == 95.0
+    )
+    assert (
+        calculate_failure_risk(
+            FailureRiskRequest(
+                machineId="X",
+                status="maintenance",
+                healthScore=80,
+                applicableParameters=[],
+                currentTelemetry={},
+                operatingRanges={},
+                warningThresholds={},
+                criticalThresholds={},
+            )
+        ).riskScore
+        == 15.0
+    )
+    low_risk = calculate_failure_risk(
+        FailureRiskRequest(
+            machineId="X",
+            status="running",
+            healthScore=98,
+            applicableParameters=[],
+            currentTelemetry={},
+            operatingRanges={},
+            warningThresholds={},
+            criticalThresholds={},
+        )
+    )
+    assert low_risk.category == "low"
+
+    crit_risk = calculate_failure_risk(
+        FailureRiskRequest(
+            machineId="PRESS-001",
+            status="running",
+            healthScore=40.0,
+            applicableParameters=["temperature", "vibration", "pressure", "load"],
+            currentTelemetry={"temperature": 88.0, "vibration": 6.0, "pressure": 88.0, "load": 92.0},
+            historicalTelemetry=[{"temperature": 50.0 + i * 2.0} for i in range(6)],
+            operatingRanges={},
+            warningThresholds={"pressure": ThresholdBoundSpec(min=110)},
+            criticalThresholds={
+                "temperature": ThresholdBoundSpec(max=85),
+                "vibration": ThresholdBoundSpec(max=5.5),
+                "pressure": ThresholdBoundSpec(min=95),
+            },
+            recentAnomalyCount=4,
+            hoursSinceLastMaintenance=520.0,
+            maintenanceIntervalHours=500.0,
+        )
+    )
+    assert crit_risk.category == "critical"
+
+    # 4. RUL flat/improving trend branch
+    stable_rul = estimate_rul(
+        RULRequest(
+            machineId="CONV-001",
+            currentHealthScore=94.0,
+            healthHistory=[HealthHistoryPoint(healthScore=92.0 + i * 0.2, operatingHours=10.0 + i) for i in range(8)],
+        )
+    )
+    assert stable_rul.degradationTrend == "stable"
+    assert stable_rul.estimatedHours is not None and stable_rul.estimatedHours >= 900.0
+
+    # 5. Production analysis healthy & warning bottlenecks
+    prod = analyze_production_and_bottlenecks(
+        BottleneckAnalysisRequest(
+            records=[
+                ProductionSample(
+                    machineId="CNC-001",
+                    productionStage="CNC Machining",
+                    plannedCount=50,
+                    actualCount=48,
+                    goodCount=47,
+                    rejectedCount=1,
+                    cycleTime=42,
+                    idealCycleTime=32,
+                    downtime=2,
+                    plannedTime=100,
+                    operatingTime=98,
+                    queueLength=10,
+                    status="warning",
+                ),
+                ProductionSample(
+                    machineId="PACK-001",
+                    productionStage="Packaging",
+                    plannedCount=50,
+                    actualCount=50,
+                    goodCount=50,
+                    rejectedCount=0,
+                    cycleTime=20,
+                    idealCycleTime=20,
+                    downtime=0,
+                    plannedTime=100,
+                    operatingTime=100,
+                    queueLength=1,
+                    status="running",
+                ),
+            ]
+        )
+    )
+    assert prod.oee.oee > 50.0
+    assert prod.primaryBottleneck is not None
+
+    # 6. Energy analysis with active production
+    e_res = analyze_energy(
+        EnergyAnalysisRequest(
+            records=[
+                EnergyRecordInput(
+                    machineId="CNC-001",
+                    energyConsumed=5.0,
+                    powerKw=22.0,
+                    operatingState="running",
+                    productionCount=40,
+                    goodCount=38,
+                    idleEnergy=0.5,
+                    timestamp=f"t{i}",
+                )
+                for i in range(4)
+            ],
+            forecastHorizonSteps=4,
+        )
+    )
+    assert e_res.factoryEnergyPerUnitKwh is not None
+
+
+def test_all_what_if_scenarios_and_empty_snapshot():
+    empty = run_what_if_scenario(WhatIfScenarioRequest(scenarioType="cnc_failure", machines=[]))
+    assert empty.currentCondition.bottleneckMachineId == "NONE"
+
+    machines = [
+        ScenarioMachineSnapshot(
+            machineId="CNC-001",
+            name="CNC",
+            productionStage="CNC Machining",
+            status="running",
+            capacityPerHour=110,
+            idealCycleTimeSec=32,
+            ratedPowerKw=18.5,
+            idlePowerKw=3.2,
+            healthScore=92,
+        ),
+        ScenarioMachineSnapshot(
+            machineId="COMP-001",
+            name="Compressor",
+            productionStage="Surface Finishing",
+            status="running",
+            capacityPerHour=120,
+            idealCycleTimeSec=30,
+            ratedPowerKw=15.0,
+            idlePowerKw=4.5,
+            healthScore=89,
+        ),
+    ]
+    for st in [
+        "hydraulic_press_degradation",
+        "increased_demand",
+        "reduced_demand",
+        "scheduled_maintenance",
+        "energy_price_increase",
+        "conveyor_slowdown",
+        "robotic_assembly_delay",
+        "multiple_machine_failures",
+        "production_bottleneck",
+    ]:
+        out = run_what_if_scenario(
+            WhatIfScenarioRequest(
+                scenarioType=st,  # type: ignore[arg-type]
+                affectedMachineId="CNC-001",
+                secondaryMachineIds=["COMP-001"],
+                durationHours=8,
+                severity=0.8,
+                machines=machines,
+            )
+        )
+        assert len(out.assumptions) >= 3
+        assert out.mitigationStrategy.expectedTotalOutput >= 0
+
+
+@pytest.mark.asyncio
+async def test_tools_registry_security_and_groq_error_handling():
+    import httpx
+    from groq import APIStatusError, RateLimitError
+    from app.groq.client import GroqCopilotService
+    from app.schemas.intelligence import CopilotChatRequest
+    from app.tools.registry import (
+        _validate_callback_url,
+        close_http_client,
+        execute_backend_tool,
+        safe_parse_tool_args,
+    )
+
+    assert _validate_callback_url("http://127.0.0.1:5000/api/v1/internal/copilot-tools/") == (
+        "http://127.0.0.1:5000/api/v1/internal/copilot-tools"
+    )
+    with pytest.raises(ValueError):
+        _validate_callback_url("https://evil.example.com/hook")
+
+    disallowed = await execute_backend_tool(
+        "drop_database", {}, "http://localhost:5000/api", "f1", "u1"
+    )
+    assert "error" in disallowed
+
+    assert safe_parse_tool_args(None) == {}
+    assert safe_parse_tool_args("not-json") == {}
+    assert safe_parse_tool_args("[1, 2]") == {}
+    assert safe_parse_tool_args('{"machineId":"CNC-001"}') == {"machineId": "CNC-001"}
+
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"data": {"ok": True}}
+    mock_resp.raise_for_status.return_value = None
+    with patch("app.tools.registry.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = mock_resp
+        ok_tool = await execute_backend_tool(
+            "get_factory_overview", {}, "http://localhost:5000/api", "f1", "u1"
+        )
+        assert ok_tool == {"ok": True}
+    await close_http_client()
+
+    # Exercise Groq client RateLimitError (429), APIStatusError (401), unexpected error, and aclose
+    svc = GroqCopilotService()
+    req = CopilotChatRequest(
+        conversationId="c-err",
+        factoryId="f1",
+        userId="u1",
+        userRole="Admin",
+        message="Check status",
+        toolCallbackBaseUrl="http://localhost:5000/api/v1/internal/copilot-tools",
+    )
+    req_obj = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    with patch("app.groq.client.get_settings") as mock_s, patch(
+        "app.groq.client.AsyncGroq"
+    ) as mock_groq:
+        s = get_settings().model_copy()
+        s.groq_api_key = "gsk_test"
+        mock_s.return_value = s
+
+        # RateLimitError path
+        mock_client = MagicMock()
+        mock_client.close = AsyncMock()
+        mock_client.chat.completions.create = AsyncMock(
+            side_effect=RateLimitError("rate limited", response=httpx.Response(429, request=req_obj), body=None)
+        )
+        mock_groq.return_value = mock_client
+        r429 = await svc.chat(req)
+        assert "rate limit" in r429.reply.lower()
+
+        # APIStatusError 401 -> groqConfigured False
+        mock_client.chat.completions.create = AsyncMock(
+            side_effect=APIStatusError("bad key", response=httpx.Response(401, request=req_obj), body=None)
+        )
+        r401 = await svc.chat(req)
+        assert r401.groqConfigured is False
+
+        # Unexpected exception path
+        mock_client.chat.completions.create = AsyncMock(side_effect=RuntimeError("boom"))
+        r500 = await svc.chat(req)
+        assert "unable to reach groq copilot service" in r500.reply.lower()
+
+        await svc.aclose()
+        assert svc._client is None
+
+
+def test_all_fastapi_routes_and_lifespan():
+    with TestClient(app) as tc:
+        health = tc.get("/health")
+        assert health.status_code == 200
+        assert health.json()["mlTrainingUsed"] is False
+
+        hdrs = {"X-AI-Service-Secret": SECRET}
+        assert tc.post("/analyze/anomalies", headers=hdrs, json={
+            "machineId": "CNC-001",
+            "applicableParameters": ["temperature"],
+            "currentTelemetry": {"temperature": 52},
+            "operatingRanges": {},
+            "warningThresholds": {},
+            "criticalThresholds": {},
+        }).status_code == 200
+        assert tc.post("/analyze/machine-health", headers=hdrs, json={
+            "machineId": "CNC-001",
+            "applicableParameters": [],
+            "currentTelemetry": {},
+            "operatingRanges": {},
+            "warningThresholds": {},
+            "criticalThresholds": {},
+        }).status_code == 200
+        assert tc.post("/analyze/failure-risk", headers=hdrs, json={
+            "machineId": "CNC-001",
+            "healthScore": 90,
+            "applicableParameters": [],
+            "currentTelemetry": {},
+            "operatingRanges": {},
+            "warningThresholds": {},
+            "criticalThresholds": {},
+        }).status_code == 200
+        assert tc.post("/analyze/rul", headers=hdrs, json={
+            "machineId": "CNC-001", "currentHealthScore": 90, "healthHistory": []
+        }).status_code == 200
+        assert tc.post("/analyze/adaptive-baselines", headers=hdrs, json={
+            "machineId": "CNC-001",
+            "applicableParameters": [],
+            "historicalTelemetry": [],
+            "currentBaselines": {},
+            "warningThresholds": {},
+            "criticalThresholds": {},
+        }).status_code == 200
+        assert tc.post("/analyze/energy", headers=hdrs, json={"records": []}).status_code == 200
+        assert tc.post("/analyze/bottlenecks", headers=hdrs, json={"records": []}).status_code == 200
+        assert tc.post("/optimize/production", headers=hdrs, json={"orders": [], "machines": []}).status_code == 200
+        assert tc.post("/simulate/scenario", headers=hdrs, json={
+            "scenarioType": "cnc_failure", "machines": []
+        }).status_code == 200
+
