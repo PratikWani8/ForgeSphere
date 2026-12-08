@@ -2,15 +2,10 @@ import React, { useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Grid, Html, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { MachineItem, MachineStatus } from '../../types';
+import { MachineItem } from '../../types';
+import { STATUS_COLORS } from './statusColors';
 
-export const STATUS_COLORS: Record<MachineStatus, string> = {
-  running: '#32D583',
-  warning: '#F5B942',
-  critical: '#F04438',
-  maintenance: '#00A9CC',
-  offline: '#6B7280',
-};
+export { STATUS_COLORS };
 
 const FLOOR_ZONES = [
   { name: 'Raw Material Processing', x: -12.5, z: -2.5, w: 3.4, d: 5.5 },
@@ -46,12 +41,20 @@ const MachineMesh: React.FC<{
   ];
   const color = STATUS_COLORS[machine.status] || '#6B7280';
   const isOperating = machine.status === 'running' || machine.status === 'warning';
+  const prefersReducedMotion = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    []
+  );
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (beaconRef.current) {
       const mat = beaconRef.current.material as THREE.MeshStandardMaterial;
-      if (machine.status === 'critical') {
+      if (prefersReducedMotion) {
+        mat.emissiveIntensity = isOperating ? 0.9 : 0.35;
+      } else if (machine.status === 'critical') {
         mat.emissiveIntensity = 1.1 + Math.sin(t * 7) * 0.9;
       } else if (machine.status === 'warning') {
         mat.emissiveIntensity = 0.8 + Math.sin(t * 3.5) * 0.4;
@@ -60,7 +63,7 @@ const MachineMesh: React.FC<{
       }
     }
 
-    if (!animRef.current || !isOperating) return;
+    if (prefersReducedMotion || !animRef.current || !isOperating) return;
     if (machine.type === 'cnc') {
       animRef.current.rotation.y = t * 6;
     } else if (machine.type === 'hydraulic_press') {

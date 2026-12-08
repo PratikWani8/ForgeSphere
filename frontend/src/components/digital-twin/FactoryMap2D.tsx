@@ -1,6 +1,6 @@
 import React from 'react';
 import { MachineItem } from '../../types';
-import { STATUS_COLORS } from './FactoryScene3D';
+import { STATUS_COLORS } from './statusColors';
 import { StatusBadge } from '../common/StatusBadge';
 
 export const FactoryMap2D: React.FC<{
@@ -33,8 +33,11 @@ export const FactoryMap2D: React.FC<{
 
           return (
             <button
+              type="button"
               key={m.machineId}
               onClick={() => onSelect(m.machineId)}
+              aria-pressed={selectedId === m.machineId}
+              aria-label={`${m.machineId} ${m.name}, stage ${m.productionStage}, status ${m.status}, health ${m.currentHealth.score.toFixed(1)}%, risk ${m.currentHealth.failureRiskScore}`}
               className={`rounded-lg border p-4 text-left transition ${
                 selectedId === m.machineId
                   ? 'border-[#00D5FF] bg-[#202830]'

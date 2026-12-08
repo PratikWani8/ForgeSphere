@@ -30,8 +30,12 @@ export const ForgeLogo: React.FC<{ compact?: boolean }> = ({ compact = false }) 
 export const LoadingState: React.FC<{ label?: string }> = ({
   label = 'Loading telemetry and factory intelligence...',
 }) => (
-  <div className="scada-panel flex flex-col items-center justify-center gap-3 p-10 text-center">
-    <Loader2 className="h-7 w-7 animate-spin text-[#00D5FF]" />
+  <div
+    role="status"
+    aria-live="polite"
+    className="scada-panel flex flex-col items-center justify-center gap-3 p-10 text-center"
+  >
+    <Loader2 className="h-7 w-7 animate-spin text-[#00D5FF]" aria-hidden="true" />
     <p className="text-sm text-[#9BAAB6]">{label}</p>
   </div>
 );
@@ -40,13 +44,17 @@ export const ErrorBanner: React.FC<{ message: string; onRetry?: () => void }> = 
   message,
   onRetry,
 }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#F04438]/40 bg-[#F04438]/10 px-4 py-3 text-sm text-[#F3F6F8]">
+  <div
+    role="alert"
+    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#F04438]/40 bg-[#F04438]/10 px-4 py-3 text-sm text-[#F3F6F8]"
+  >
     <div className="flex items-center gap-2.5">
-      <AlertTriangle className="h-4 w-4 shrink-0 text-[#F04438]" />
+      <AlertTriangle className="h-4 w-4 shrink-0 text-[#F04438]" aria-hidden="true" />
       <span>{message}</span>
     </div>
     {onRetry && (
       <button
+        type="button"
         onClick={onRetry}
         className="rounded border border-[#F04438]/50 px-3 py-1 text-xs font-medium hover:bg-[#F04438]/20"
       >
