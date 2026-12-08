@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/apiResponse';
 import { logger } from '../utils/logger';
@@ -40,6 +41,54 @@ export function errorHandler(
         code: 'VALIDATION_ERROR',
         message: 'Invalid request payload',
         details: err.flatten(),
+      },
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (err instanceof mongoose.Error.CastError) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_ID',
+        message: `Invalid identifier for ${err.path}`,
+      },
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (err instanceof mongoose.Error.ValidationError) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Database schema validation failed',
+      },
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) {
+    res.status(409).json({
+      success: false,
+      error: {
+        code: 'DUPLICATE_RESOURCE',
+        message: 'A record with this unique identifier already exists',
+      },
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Malformed JSON request body',
       },
       timestamp: new Date().toISOString(),
     });
