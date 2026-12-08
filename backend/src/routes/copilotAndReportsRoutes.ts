@@ -188,7 +188,7 @@ internalToolsRouter.post(
         break;
       }
       case 'optimize_production_schedule': {
-        const { ProductionOrder } = await import('../models/ProductionRecords');
+        const { ProductionOrder } = await import('../models/ProductionRecords.js');
         const [factory, orders, machines] = await Promise.all([
           Factory.findById(factoryId).lean(),
           ProductionOrder.find({ factoryId, status: { $in: ['planned', 'in_progress', 'delayed'] } }).lean(),
