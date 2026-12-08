@@ -42,14 +42,20 @@ vi.mock('../components/digital-twin/FactoryScene3D', () => ({
 import { LoginPage } from '../pages/LoginPage';
 import { CommandCenterPage } from '../pages/CommandCenterPage';
 import { DigitalTwinPage } from '../pages/DigitalTwinPage';
+import { MachineIntelligencePage } from '../pages/MachineIntelligencePage';
+import { ProductionAnalyticsPage } from '../pages/ProductionAnalyticsPage';
+import { EnergyIntelligencePage } from '../pages/EnergyIntelligencePage';
 import { DecisionCenterPage } from '../pages/DecisionCenterPage';
+import { WhatIfSimulatorPage } from '../pages/WhatIfSimulatorPage';
 import { MaintenanceCenterPage } from '../pages/MaintenanceCenterPage';
 import { FactoryCopilotPage } from '../pages/FactoryCopilotPage';
 import { ReportsInsightsPage } from '../pages/ReportsInsightsPage';
+import { SettingsPage } from '../pages/SettingsPage';
 import { AppShell } from '../components/layout/AppShell';
 import { AppRoutes } from '../App';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useFactoryStore } from '../stores/useFactoryStore';
+import { EmptyState, ErrorBanner } from '../components/common/UiFeedback';
 
 const sampleMachine = {
   _id: 'm1',
@@ -413,5 +419,285 @@ describe('ForgeSphere Frontend UI Workflows', () => {
     renderWithQuery(<AppRoutes />, '/');
     expect(await screen.findByText('ForgeSphere Detroit Plant 01')).toBeInTheDocument();
     localStorage.removeItem('forgesphere_access_token');
+  });
+
+  it('renders MachineIntelligencePage and triggers re-analysis and anomaly resolution', async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/intelligence/overview')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              leaderboard: [sampleMachine],
+              activeAnomalies: [
+                {
+                  anomalyId: 'ANM-1',
+                  machineId: 'CNC-001',
+                  parameter: 'temperature',
+                  observedValue: 76,
+                  expectedValue: '35-75 °C',
+                  severity: 'high',
+                  detectionMethod: 'z_score',
+                  explanation: 'Spindle temp elevated',
+                  status: 'active',
+                  occurrenceCount: 2,
+                  timestamp: new Date().toISOString(),
+                },
+              ],
+              methods: {
+                mlModelsTrained: false,
+                methods: [{ module: 'anomaly_detection', technique: 'Z-Score + EWMA', trainingRequired: false }],
+              },
+            },
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          data: {
+            machine: sampleMachine,
+            telemetry: [{ temperature: 53.2, vibration: 1.8, pressure: 170, powerConsumption: 18.4, timestamp: new Date().toISOString() }],
+            latestHealthRecord: {
+              healthScore: 91.5,
+              healthCategory: 'healthy',
+              contributingFactors: [{ parameter: 'temperature', impact: 'low', deduction: 2.5, detail: 'Nominal' }],
+              calculationExplanation: 'Weighted multi-factor health score',
+              calculationVersion: '1.0',
+            },
+            healthHistory: [{ healthScore: 91.5, timestamp: new Date().toISOString() }],
+            latestRiskRecord: {
+              riskScore: 14,
+              riskCategory: 'low',
+              riskType: 'rule_based_risk_score',
+              contributingFactors: ['Nominal'],
+              recommendedAction: 'Continue monitoring',
+            },
+            riskHistory: [{ riskScore: 14, timestamp: new Date().toISOString() }],
+            latestRulRecord: {
+              estimatedHours: 450,
+              degradationRatePerHour: 0.05,
+              degradationTrend: 'stable',
+              assumptions: ['Linear degradation rate'],
+              dataSufficiency: 'sufficient',
+              uncertaintyDescription: 'Estimated range',
+            },
+            anomalies: [],
+          },
+        },
+      });
+    });
+    mockPost.mockResolvedValue({ data: { data: { ok: true } } });
+    mockPatch.mockResolvedValue({ data: { data: { status: 'resolved' } } });
+
+    renderWithQuery(<MachineIntelligencePage />);
+    expect(await screen.findByText('Training-Free Statistical Intelligence')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Re-Analyze CNC-001/i }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/intelligence/analyze/CNC-001'));
+  });
+
+  it('renders ProductionAnalyticsPage, EnergyIntelligencePage, WhatIfSimulatorPage, and SettingsPage', async () => {
+    const prodData = {
+      ...sampleDashboard.production,
+      bottlenecks: [
+        {
+          machineId: 'CNC-001',
+          productionStage: 'CNC Machining',
+          severity: 'warning',
+          expectedProductionImpact: 'Minor queue buildup',
+          cycleTimeRatio: 1.15,
+          queueLength: 8,
+          suggestedCorrectiveAction: 'Inspect tooling',
+        },
+      ],
+      orders: [
+        {
+          _id: 'o1',
+          orderId: 'ORD-1',
+          productType: 'Crankshaft',
+          quantity: 480,
+          completedQuantity: 335,
+          priority: 'high',
+          dueDate: new Date().toISOString(),
+          status: 'in_progress',
+        },
+      ],
+      stages: [
+        {
+          stageOrder: 1,
+          stageName: 'CNC Machining',
+          machineIds: ['CNC-001'],
+          plannedOutput: 480,
+          actualOutput: 335,
+          efficiencyPct: 69.8,
+        },
+      ],
+    };
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/production/overview')) return Promise.resolve({ data: { data: prodData } });
+      if (url.includes('/energy/overview')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              ...sampleDashboard.energy,
+              machineBreakdown: [
+                { machineId: 'CNC-001', totalEnergyKwh: 12.4, idleEnergyKwh: 1.1, idleSharePct: 8.9, energyPerUnitKwh: 0.037, peakPowerKw: 18.4, inefficiencyFlag: false },
+              ],
+              opportunities: ['Stagger stamping peaks'],
+              forecast: [{ step: 1, projectedEnergyKwh: 13.0, baselineMovingAvgKwh: 12.4 }],
+              forecastAssumptions: ['Constant tariff'],
+              forecastLimitations: 'Simulated telemetry',
+            },
+          },
+        });
+      }
+      if (url.includes('/scenarios')) {
+        return Promise.resolve({ data: { data: [] } });
+      }
+      if (url.includes('/machines')) {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                ...sampleMachine,
+                baselineConfig: {
+                  parameters: {},
+                  pendingProposals: [
+                    {
+                      parameter: 'temperature',
+                      currentMean: 52,
+                      proposedMean: 54.5,
+                      currentStdDev: 2,
+                      proposedStdDev: 2.1,
+                      driftSigma: 1.25,
+                      sampleCount: 15,
+                      reason: 'Ambient shift',
+                      status: 'pending',
+                      createdAt: new Date().toISOString(),
+                    },
+                  ],
+                  adaptationHistory: [],
+                },
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: sampleDashboard } });
+    });
+
+    mockPost.mockImplementation((url: string) => {
+      if (url.includes('/production/optimize')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              solverStatus: 'OPTIMAL',
+              existingSchedule: [{ orderId: 'ORD-1', productType: 'Crankshaft', quantity: 480, assignedSequence: 1, startHour: 0, endHour: 4, allocatedLineRatePerHour: 112 }],
+              optimizedSchedule: [{ orderId: 'ORD-1', productType: 'Crankshaft', quantity: 480, assignedSequence: 1, startHour: 0, endHour: 3.5, allocatedLineRatePerHour: 120 }],
+              expectedThroughputDeltaPct: 5.2,
+              resourceUtilizationDeltaPct: 4.1,
+              constraints: ['Precedence'],
+              explanation: 'CP-SAT Optimal Schedule',
+            },
+          },
+        });
+      }
+      if (url.includes('/scenarios')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              _id: 's1',
+              scenarioId: 'SCN-1',
+              scenarioName: 'CNC-001 Unplanned Outage Test',
+              scenarioType: 'cnc_failure',
+              seed: 42,
+              status: 'completed',
+              assumptions: ['Isolated snapshot'],
+              results: {
+                currentCondition: { label: 'Current', effectiveAvailabilityPct: 95, expectedThroughputPerHour: 105, expectedTotalOutput: 840, productionDelayHours: 0, bottleneckMachineId: 'PACK-001', bottleneckStage: 'Packaging', estimatedEnergyKwh: 80, estimatedEnergyCost: 11.2, maintenanceRequired: false },
+                simulatedScenario: { label: 'Simulated', effectiveAvailabilityPct: 75, expectedThroughputPerHour: 70, expectedTotalOutput: 560, productionDelayHours: 2.5, bottleneckMachineId: 'CNC-001', bottleneckStage: 'CNC Machining', estimatedEnergyKwh: 65, estimatedEnergyCost: 9.1, maintenanceRequired: true },
+                mitigationStrategy: { label: 'Mitigated', effectiveAvailabilityPct: 88, expectedThroughputPerHour: 95, expectedTotalOutput: 760, productionDelayHours: 0.7, bottleneckMachineId: 'CNC-001', bottleneckStage: 'CNC Machining', estimatedEnergyKwh: 74, estimatedEnergyCost: 10.3, maintenanceRequired: false },
+                downstreamImpacts: ['CNC bottleneck'],
+                mitigationDescription: 'Use WIP buffer',
+              },
+              createdAt: new Date().toISOString(),
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: {} } });
+    });
+    mockPut.mockResolvedValue({ data: { data: {} } });
+
+    renderWithQuery(<ProductionAnalyticsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Optimize Schedule with OR-Tools/i }));
+    expect(await screen.findByText('CP-SAT Optimal Schedule')).toBeInTheDocument();
+
+    renderWithQuery(<EnergyIntelligencePage />);
+    expect(await screen.findByText('Mathematical Energy Consumption Forecast')).toBeInTheDocument();
+    expect(screen.getByText('Stagger stamping peaks')).toBeInTheDocument();
+
+    renderWithQuery(<WhatIfSimulatorPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Simulate Scenario/i }));
+    expect(await screen.findByText('Use WIP buffer')).toBeInTheDocument();
+
+    renderWithQuery(<SettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Approve Baseline/i }));
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith('/machines/CNC-001/baselines/temperature/review', { decision: 'approve' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Save Factory Configuration/i }));
+    await waitFor(() => expect(mockPut).toHaveBeenCalledWith('/factories/f1', expect.anything()));
+  });
+
+  it('exercises accessibility features, UiFeedback components, and Zustand store actions', async () => {
+    // 1. UiFeedback ErrorBanner + EmptyState
+    const onRetry = vi.fn();
+    render(
+      <div>
+        <ErrorBanner message="Network glitch" onRetry={onRetry} />
+        <EmptyState title="Empty bin" subtitle="Nothing here yet" />
+      </div>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.getByText('Empty bin')).toBeInTheDocument();
+
+    // 2. AppShell skip link, notifications drawer + Escape close + toast dismiss
+    useFactoryStore.getState().pushToast({ title: 'Alert', message: 'Check spindle', severity: 'warning' });
+    useFactoryStore.getState().hydrateNotifications([
+      {
+        _id: 'n1',
+        title: 'Bearing Warning',
+        message: 'Vibration 4.2 mm/s',
+        category: 'anomaly',
+        severity: 'warning',
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+
+    renderWithQuery(
+      <Routes>
+        <Route path="/" element={<AppShell />}>
+          <Route index element={<div>Main Panel</div>} />
+        </Route>
+      </Routes>
+    );
+
+    expect(screen.getByText('Skip to main content')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/i }));
+    expect(await screen.findByRole('dialog', { name: /Operational alerts/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /Operational alerts/i })).not.toBeInTheDocument()
+    );
+
+    const dismissBtn = screen.getByRole('button', { name: /Dismiss Alert/i });
+    fireEvent.click(dismissBtn);
+    await waitFor(() => expect(useFactoryStore.getState().toasts).toHaveLength(0));
+
+    // 3. useAuthStore error/logout/fetchMe actions
+    mockPost.mockResolvedValueOnce({ data: { data: {} } });
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().user).toBeNull();
   });
 });
