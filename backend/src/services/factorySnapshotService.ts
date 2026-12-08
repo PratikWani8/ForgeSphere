@@ -41,19 +41,32 @@ export async function findMachineByIdentifier(identifier: string): Promise<IMach
   return Machine.findOne({ machineId: identifier.toUpperCase() });
 }
 
-export async function computeProductionMetricsForFactory(factoryId: string) {
-  const [factory, machines, orders, line] = await Promise.all([
-    Factory.findById(factoryId).lean(),
-    Machine.find({ factoryId }).sort({ machineId: 1 }).lean(),
+export interface FactoryQueryContext {
+  factory?: {
+    _id: mongoose.Types.ObjectId;
+    name?: string;
+    configuration?: { electricityRatePerKwh?: number; [key: string]: unknown };
+  } | null;
+  machines?: Array<{
+    machineId: string;
+    status: string;
+    [key: string]: unknown;
+  }>;
+}
+
+export async function computeProductionMetricsForFactory(
+  factoryId: string,
+  context?: FactoryQueryContext
+) {
+  const [factory, machines, orders, line, latestRecords] = await Promise.all([
+    context?.factory !== undefined ? Promise.resolve(context.factory) : Factory.findById(factoryId).lean(),
+    context?.machines !== undefined
+      ? Promise.resolve(context.machines)
+      : Machine.find({ factoryId }).sort({ machineId: 1 }).lean(),
     ProductionOrder.find({ factoryId }).sort({ priority: -1, dueDate: 1 }).lean(),
     ProductionLine.findOne({ factoryId }).lean(),
+    ProductionRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(60).lean(),
   ]);
-
-  // Grab latest production records per machine (last 20 samples per machine or latest 60 overall)
-  const latestRecords = await ProductionRecord.find({ factoryId })
-    .sort({ timestamp: -1 })
-    .limit(60)
-    .lean();
 
   const latestByMachine = new Map<string, (typeof latestRecords)[0]>();
   for (const r of latestRecords) {
@@ -159,9 +172,12 @@ export async function computeProductionMetricsForFactory(factoryId: string) {
   };
 }
 
-export async function computeEnergyMetricsForFactory(factoryId: string) {
+export async function computeEnergyMetricsForFactory(
+  factoryId: string,
+  context?: FactoryQueryContext
+) {
   const [factory, records] = await Promise.all([
-    Factory.findById(factoryId).lean(),
+    context?.factory !== undefined ? Promise.resolve(context.factory) : Factory.findById(factoryId).lean(),
     EnergyRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(120).lean(),
   ]);
 
@@ -236,8 +252,6 @@ export async function buildDashboardOverview(factoryId: string) {
     pendingMaintenance,
     pendingRecommendations,
     unreadNotifications,
-    production,
-    energy,
   ] = await Promise.all([
     Factory.findById(factoryId).lean(),
     Machine.find({ factoryId }).sort({ machineId: 1 }).lean(),
@@ -252,8 +266,15 @@ export async function buildDashboardOverview(factoryId: string) {
     }),
     Recommendation.countDocuments({ factoryId, status: 'Pending' }),
     Notification.find({ factoryId }).sort({ createdAt: -1 }).limit(15).lean(),
-    computeProductionMetricsForFactory(factoryId),
-    computeEnergyMetricsForFactory(factoryId),
+  ]);
+
+  const sharedContext: FactoryQueryContext = {
+    factory: factory as FactoryQueryContext['factory'],
+    machines,
+  };
+  const [production, energy] = await Promise.all([
+    computeProductionMetricsForFactory(factoryId, sharedContext),
+    computeEnergyMetricsForFactory(factoryId, sharedContext),
   ]);
 
   const totalMachines = machines.length;
