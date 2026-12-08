@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { sanitizeRequestInputs } from './middleware/sanitize';
 import { authRouter } from './routes/authRoutes';
 import {
   factoryRouter,
@@ -37,8 +38,14 @@ import { sendSuccess } from './utils/apiResponse';
 
 export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    })
+  );
   app.use(
     cors({
       origin: env.FRONTEND_URL.split(',').map((s) => s.trim()),
@@ -46,7 +53,8 @@ export function createApp() {
     })
   );
   app.use(compression());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(sanitizeRequestInputs);
 
   if (env.NODE_ENV !== 'test') {
     app.use(morgan('short'));
@@ -62,9 +70,22 @@ export function createApp() {
   const copilotLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
     message: {
       success: false,
       error: { code: 'RATE_LIMIT', message: 'Too many Copilot requests, please wait briefly.' },
+    },
+  });
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: env.NODE_ENV === 'test' ? 60 : 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: { code: 'RATE_LIMIT', message: 'Too many authentication attempts, please try again shortly.' },
     },
   });
 
@@ -79,6 +100,8 @@ export function createApp() {
   });
 
   app.use('/api/v1', apiLimiter);
+  app.use('/api/v1/auth/login', authLimiter);
+  app.use('/api/v1/auth/register', authLimiter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/factories', factoryRouter);
   app.use('/api/v1/machines', machineRouter);
