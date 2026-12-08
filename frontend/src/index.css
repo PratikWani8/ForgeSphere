@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #101418;
+    color: #f3f6f8;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #101418;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #34414c;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #485968;
+  }
+}
+
+.scada-panel {
+  background-color: #171d23;
+  border: 1px solid #34414c;
+  border-radius: 0.5rem;
+}
+
+.scada-card {
+  background-color: #252e37;
+  border: 1px solid #34414c;
+  border-radius: 0.5rem;
+}
+
+.scada-elevated {
+  background-color: #202830;
+  border: 1px solid #34414c;
+  border-radius: 0.5rem;
+}
