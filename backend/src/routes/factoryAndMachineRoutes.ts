@@ -22,6 +22,7 @@ import { simulationEngine } from '../simulation/simulationEngine';
 import { emitMachineEvent } from '../sockets/socketGateway';
 import { AppError, sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import { assertValidObjectId, parseBoundedInt, queryString } from '../utils/dbHelpers';
 
 export const factoryRouter = Router();
 export const machineRouter = Router();
@@ -41,7 +42,9 @@ factoryRouter.get(
 factoryRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const factory = await Factory.findById(req.params.id).lean();
+    const idParam = String(req.params.id);
+    assertValidObjectId(idParam, 'factory');
+    const factory = await Factory.findById(idParam).lean();
     if (!factory) throw new AppError('Factory not found', 404, 'NOT_FOUND');
     const lines = await ProductionLine.find({ factoryId: factory._id }).lean();
     sendSuccess(res, { ...factory, productionLines: lines });
@@ -86,8 +89,10 @@ factoryRouter.put(
   '/:id',
   requireRoles('Admin', 'Factory Manager'),
   asyncHandler(async (req, res) => {
+    const idParam = String(req.params.id);
+    assertValidObjectId(idParam, 'factory');
     const body = factorySchema.partial().parse(req.body);
-    const existing = await Factory.findById(req.params.id);
+    const existing = await Factory.findById(idParam);
     if (!existing) throw new AppError('Factory not found', 404, 'NOT_FOUND');
     const prev = existing.toObject();
 
@@ -121,9 +126,15 @@ machineRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const filter: Record<string, unknown> = {};
-    if (req.query.factoryId) filter.factoryId = req.query.factoryId;
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.stage) filter.productionStage = req.query.stage;
+    const qFactoryId = queryString(req.query.factoryId);
+    if (qFactoryId) {
+      assertValidObjectId(qFactoryId, 'factory');
+      filter.factoryId = qFactoryId;
+    }
+    const status = queryString(req.query.status);
+    if (status && status !== 'all') filter.status = status;
+    const stage = queryString(req.query.stage);
+    if (stage && stage !== 'all') filter.productionStage = stage;
     const machines = await Machine.find(filter).sort({ machineId: 1 }).lean();
     sendSuccess(res, machines);
   })
@@ -248,7 +259,7 @@ machineRouter.get(
   asyncHandler(async (req, res) => {
     const machine = await findMachineByIdentifier(String(req.params.id));
     if (!machine) throw new AppError('Machine not found', 404, 'NOT_FOUND');
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 40));
+    const limit = parseBoundedInt(req.query.limit, 40, 1, 200);
     const records = await Telemetry.find({ machineId: machine.machineId })
       .sort({ timestamp: -1 })
       .limit(limit)
@@ -282,7 +293,7 @@ machineRouter.get(
   asyncHandler(async (req, res) => {
     const machine = await findMachineByIdentifier(String(req.params.id));
     if (!machine) throw new AppError('Machine not found', 404, 'NOT_FOUND');
-    const status = req.query.status as string | undefined;
+    const status = queryString(req.query.status);
     const filter: Record<string, unknown> = { machineId: machine.machineId };
     if (status && status !== 'all') filter.status = status;
     const anomalies = await MachineAnomaly.find(filter).sort({ timestamp: -1 }).limit(50).lean();
@@ -366,7 +377,7 @@ telemetryRouter.use(authenticate);
 telemetryRouter.get(
   '/latest',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const machines = await Machine.find({ factoryId }).sort({ machineId: 1 }).lean();
     sendSuccess(
       res,
@@ -385,10 +396,10 @@ telemetryRouter.get(
 telemetryRouter.get(
   '/history',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
-    const machineId = req.query.machineId as string | undefined;
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
+    const machineId = queryString(req.query.machineId);
+    const page = parseBoundedInt(req.query.page, 1, 1, 10000);
+    const limit = parseBoundedInt(req.query.limit, 50, 1, 200);
 
     const filter: Record<string, unknown> = { factoryId };
     if (machineId) filter.machineId = machineId.toUpperCase();

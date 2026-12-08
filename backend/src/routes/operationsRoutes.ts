@@ -9,6 +9,7 @@ import {
   Recommendation,
   RecommendationStatus,
   SimulationScenario,
+  SimulationState,
   WorkOrderStatus,
 } from '../models/OperationsRecords';
 import { aiClient } from '../services/aiClient';
@@ -17,6 +18,7 @@ import { resolveFactoryId } from '../services/factorySnapshotService';
 import { emitFactoryEvent } from '../sockets/socketGateway';
 import { AppError, sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import { buildCustomOrIdFilter, queryString } from '../utils/dbHelpers';
 
 export const recommendationRouter = Router();
 export const scenarioRouter = Router();
@@ -28,11 +30,14 @@ recommendationRouter.use(authenticate);
 recommendationRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
-    if (req.query.category && req.query.category !== 'all') filter.category = req.query.category;
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
+    const status = queryString(req.query.status);
+    const category = queryString(req.query.category);
+    const machineId = queryString(req.query.machineId);
+    if (status && status !== 'all') filter.status = status;
+    if (category && category !== 'all') filter.category = category;
+    if (machineId) filter.machineId = machineId.toUpperCase();
 
     const items = await Recommendation.find(filter).sort({ createdAt: -1 }).limit(100).lean();
     sendSuccess(res, items);
@@ -42,13 +47,9 @@ recommendationRouter.get(
 recommendationRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const rec = await Recommendation.findOne({
-      $or: [
-        { recommendationId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const rec = await Recommendation.findOne(
+      buildCustomOrIdFilter('recommendationId', String(req.params.id))
+    ).lean();
     if (!rec) throw new AppError('Recommendation not found', 404, 'NOT_FOUND');
     sendSuccess(res, rec);
   })
@@ -120,13 +121,9 @@ recommendationRouter.patch(
       })
       .parse(req.body);
 
-    const idParam = String(req.params.id);
-    const rec = await Recommendation.findOne({
-      $or: [
-        { recommendationId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    });
+    const rec = await Recommendation.findOne(
+      buildCustomOrIdFilter('recommendationId', String(req.params.id))
+    );
     if (!rec) throw new AppError('Recommendation not found', 404, 'NOT_FOUND');
 
     const prevStatus = rec.status;
@@ -190,7 +187,7 @@ scenarioRouter.use(authenticate);
 scenarioRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const scenarios = await SimulationScenario.find({ factoryId })
       .sort({ createdAt: -1 })
       .limit(50)
@@ -202,13 +199,9 @@ scenarioRouter.get(
 scenarioRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const scenario = await SimulationScenario.findOne({
-      $or: [
-        { scenarioId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const scenario = await SimulationScenario.findOne(
+      buildCustomOrIdFilter('scenarioId', String(req.params.id))
+    ).lean();
     if (!scenario) throw new AppError('Scenario not found', 404, 'NOT_FOUND');
     sendSuccess(res, scenario);
   })
@@ -230,7 +223,7 @@ const scenarioConfigSchema = z.object({
     'production_bottleneck',
   ]),
   affectedMachineId: z.string().optional(),
-  secondaryMachineIds: z.array(z.string()).default([]),
+  secondaryMachineIds: z.array(z.string().max(64)).max(20).default([]),
   durationHours: z.number().positive().max(168).default(8),
   severity: z.number().min(0.1).max(1.0).default(0.8),
   demandMultiplier: z.number().min(0.2).max(3.0).default(1.0),
@@ -329,13 +322,9 @@ scenarioRouter.post(
   '/:id/run',
   requireRoles('Admin', 'Factory Manager', 'Production Manager', 'Maintenance Engineer', 'Analyst'),
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const doc = await SimulationScenario.findOne({
-      $or: [
-        { scenarioId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    });
+    const doc = await SimulationScenario.findOne(
+      buildCustomOrIdFilter('scenarioId', String(req.params.id))
+    );
     if (!doc) throw new AppError('Scenario not found', 404, 'NOT_FOUND');
     await executeIsolatedScenario(doc);
     sendSuccess(res, doc);
@@ -345,13 +334,9 @@ scenarioRouter.post(
 scenarioRouter.get(
   '/:id/results',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const doc = await SimulationScenario.findOne({
-      $or: [
-        { scenarioId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const doc = await SimulationScenario.findOne(
+      buildCustomOrIdFilter('scenarioId', String(req.params.id))
+    ).lean();
     if (!doc) throw new AppError('Scenario not found', 404, 'NOT_FOUND');
     sendSuccess(res, {
       scenarioId: doc.scenarioId,
@@ -368,13 +353,9 @@ scenarioRouter.delete(
   '/:id',
   requireRoles('Admin', 'Factory Manager', 'Production Manager', 'Analyst'),
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const deleted = await SimulationScenario.findOneAndDelete({
-      $or: [
-        { scenarioId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    });
+    const deleted = await SimulationScenario.findOneAndDelete(
+      buildCustomOrIdFilter('scenarioId', String(req.params.id))
+    );
     if (!deleted) throw new AppError('Scenario not found', 404, 'NOT_FOUND');
     sendSuccess(res, { deleted: true, scenarioId: deleted.scenarioId });
   })
@@ -386,10 +367,12 @@ maintenanceRouter.use(authenticate);
 maintenanceRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
+    const status = queryString(req.query.status);
+    const machineId = queryString(req.query.machineId);
+    if (status && status !== 'all') filter.status = status;
+    if (machineId) filter.machineId = machineId.toUpperCase();
     const orders = await MaintenanceWorkOrder.find(filter).sort({ createdAt: -1 }).limit(100).lean();
     sendSuccess(res, orders);
   })
@@ -398,13 +381,9 @@ maintenanceRouter.get(
 maintenanceRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const wo = await MaintenanceWorkOrder.findOne({
-      $or: [
-        { workOrderId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const wo = await MaintenanceWorkOrder.findOne(
+      buildCustomOrIdFilter('workOrderId', String(req.params.id))
+    ).lean();
     if (!wo) throw new AppError('Work order not found', 404, 'NOT_FOUND');
     sendSuccess(res, wo);
   })
@@ -480,13 +459,9 @@ maintenanceRouter.put(
   '/:id',
   requireRoles('Admin', 'Factory Manager', 'Maintenance Engineer'),
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const wo = await MaintenanceWorkOrder.findOne({
-      $or: [
-        { workOrderId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    });
+    const wo = await MaintenanceWorkOrder.findOne(
+      buildCustomOrIdFilter('workOrderId', String(req.params.id))
+    );
     if (!wo) throw new AppError('Work order not found', 404, 'NOT_FOUND');
 
     const body = z
@@ -543,13 +518,9 @@ maintenanceRouter.patch(
       })
       .parse(req.body);
 
-    const idParam = String(req.params.id);
-    const wo = await MaintenanceWorkOrder.findOne({
-      $or: [
-        { workOrderId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    });
+    const wo = await MaintenanceWorkOrder.findOne(
+      buildCustomOrIdFilter('workOrderId', String(req.params.id))
+    );
     if (!wo) throw new AppError('Work order not found', 404, 'NOT_FOUND');
 
     const prevStatus = wo.status;
@@ -602,7 +573,6 @@ maintenanceRouter.patch(
       await machine.save();
 
       if (body.maintenanceResetApplied) {
-        const { SimulationState } = await import('../models/OperationsRecords');
         const simState = await SimulationState.findOne({ factoryId: machine.factoryId });
         if (simState?.machineOverrides?.[machine.machineId]) {
           delete simState.machineOverrides[machine.machineId];

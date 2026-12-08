@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env';
-import { authenticate, requireRoles, verifyAiServiceSecret } from '../middleware/auth';
+import { authenticate, verifyAiServiceSecret } from '../middleware/auth';
 import { Factory } from '../models/Factory';
 import { Machine } from '../models/Machine';
 import { MachineAnomaly } from '../models/MachineAnomaly';
@@ -14,6 +14,7 @@ import {
   Recommendation,
   SimulationScenario,
 } from '../models/OperationsRecords';
+import { EnergyRecord, ProductionRecord } from '../models/ProductionRecords';
 import { Telemetry } from '../models/Telemetry';
 import { aiClient } from '../services/aiClient';
 import { recordAuditLog } from '../services/auditService';
@@ -26,6 +27,12 @@ import {
 } from '../services/factorySnapshotService';
 import { AppError, sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import {
+  assertValidObjectId,
+  buildCustomOrIdFilter,
+  escapeCsvCell,
+  queryString,
+} from '../utils/dbHelpers';
 
 export const copilotRouter = Router();
 export const internalToolsRouter = Router();
@@ -349,7 +356,7 @@ reportsRouter.use(authenticate);
 reportsRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const reports = await GeneratedReport.find({ factoryId }).sort({ createdAt: -1 }).limit(50).lean();
     sendSuccess(res, reports);
   })
@@ -586,13 +593,9 @@ reportsRouter.post(
 reportsRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const report = await GeneratedReport.findOne({
-      $or: [
-        { reportId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const report = await GeneratedReport.findOne(
+      buildCustomOrIdFilter('reportId', String(req.params.id))
+    ).lean();
     if (!report) throw new AppError('Report not found', 404, 'NOT_FOUND');
     sendSuccess(res, report);
   })
@@ -601,33 +604,30 @@ reportsRouter.get(
 reportsRouter.get(
   '/:id/export',
   asyncHandler(async (req, res) => {
-    const idParam = String(req.params.id);
-    const report = await GeneratedReport.findOne({
-      $or: [
-        { reportId: idParam },
-        { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null },
-      ],
-    }).lean();
+    const report = await GeneratedReport.findOne(
+      buildCustomOrIdFilter('reportId', String(req.params.id))
+    ).lean();
     if (!report) throw new AppError('Report not found', 404, 'NOT_FOUND');
 
-    const format = (req.query.format as string) || 'csv';
+    const format = queryString(req.query.format) || 'csv';
     if (format === 'csv') {
       const rows = report.rows || [];
       const headers = rows.length > 0 ? Object.keys(rows[0]) : ['message'];
-      const escapeCsv = (v: unknown) => {
-        const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-        return `"${s.replace(/"/g, '""')}"`;
-      };
+      const formatCell = (v: unknown) =>
+        escapeCsvCell(
+          v !== null && v !== undefined && typeof v === 'object' ? JSON.stringify(v) : v
+        );
+      const safeFileId = report.reportId.replace(/[^A-Za-z0-9._-]/g, '_');
       const csvLines = [
-        headers.join(','),
+        headers.map((h) => escapeCsvCell(h)).join(','),
         ...(rows.length > 0
-          ? rows.map((row) => headers.map((h) => escapeCsv(row[h])).join(','))
+          ? rows.map((row) => headers.map((h) => formatCell(row[h])).join(','))
           : ['"No records available for selected date range"']),
       ];
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="${report.reportId}.csv"`
+        `attachment; filename="${safeFileId}.csv"`
       );
       res.send(csvLines.join('\n'));
       return;
@@ -643,7 +643,7 @@ notificationsRouter.use(authenticate);
 notificationsRouter.get(
   '/',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const items = await Notification.find({ factoryId }).sort({ createdAt: -1 }).limit(50).lean();
     const unreadCount = items.filter((n) => !n.isRead).length;
     sendSuccess(res, { items, unreadCount });
@@ -662,8 +662,10 @@ notificationsRouter.patch(
 notificationsRouter.patch(
   '/:id/read',
   asyncHandler(async (req, res) => {
+    const idParam = String(req.params.id);
+    assertValidObjectId(idParam, 'notification');
     const updated = await Notification.findByIdAndUpdate(
-      req.params.id,
+      idParam,
       { isRead: true },
       { new: true }
     );
@@ -678,7 +680,7 @@ dashboardRouter.use(authenticate);
 dashboardRouter.get(
   '/overview',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const data = await buildDashboardOverview(factoryId);
     sendSuccess(res, data);
   })
@@ -687,17 +689,11 @@ dashboardRouter.get(
 dashboardRouter.get(
   '/analytics',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const [healthTrends, energyRecords, productionRecords] = await Promise.all([
       MachineHealthRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(60).lean(),
-      (await import('../models/ProductionRecords')).EnergyRecord.find({ factoryId })
-        .sort({ timestamp: -1 })
-        .limit(60)
-        .lean(),
-      (await import('../models/ProductionRecords')).ProductionRecord.find({ factoryId })
-        .sort({ timestamp: -1 })
-        .limit(60)
-        .lean(),
+      EnergyRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(60).lean(),
+      ProductionRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(60).lean(),
     ]);
     sendSuccess(res, {
       healthTrends: healthTrends.reverse(),
@@ -710,7 +706,7 @@ dashboardRouter.get(
 dashboardRouter.get(
   '/activity',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const [anomalies, recommendations, workOrders, notifications] = await Promise.all([
       MachineAnomaly.find({ factoryId }).sort({ timestamp: -1 }).limit(10).lean(),
       Recommendation.find({ factoryId }).sort({ createdAt: -1 }).limit(10).lean(),

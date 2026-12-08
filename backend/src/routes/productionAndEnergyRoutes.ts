@@ -18,6 +18,7 @@ import {
 } from '../services/factorySnapshotService';
 import { AppError, sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import { parseBoundedInt, queryString } from '../utils/dbHelpers';
 
 export const productionRouter = Router();
 export const energyRouter = Router();
@@ -28,7 +29,7 @@ productionRouter.use(authenticate);
 productionRouter.get(
   '/overview',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const metrics = await computeProductionMetricsForFactory(factoryId);
     sendSuccess(res, metrics);
   })
@@ -37,10 +38,11 @@ productionRouter.get(
 productionRouter.get(
   '/metrics',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 60));
+    const machineId = queryString(req.query.machineId);
+    if (machineId) filter.machineId = machineId.toUpperCase();
+    const limit = parseBoundedInt(req.query.limit, 60, 1, 200);
     const records = await ProductionRecord.find(filter).sort({ timestamp: -1 }).limit(limit).lean();
     sendSuccess(res, records.reverse());
   })
@@ -49,9 +51,10 @@ productionRouter.get(
 productionRouter.get(
   '/orders',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
+    const status = queryString(req.query.status);
+    if (status && status !== 'all') filter.status = status;
     const orders = await ProductionOrder.find(filter).sort({ priority: -1, dueDate: 1 }).lean();
     sendSuccess(res, orders);
   })
@@ -186,7 +189,7 @@ energyRouter.use(authenticate);
 energyRouter.get(
   '/overview',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const data = await computeEnergyMetricsForFactory(factoryId);
     sendSuccess(res, data);
   })
@@ -195,8 +198,8 @@ energyRouter.get(
 energyRouter.get(
   '/consumption',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 60));
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
+    const limit = parseBoundedInt(req.query.limit, 60, 1, 200);
     const records = await EnergyRecord.find({ factoryId }).sort({ timestamp: -1 }).limit(limit).lean();
     sendSuccess(res, records.reverse());
   })
@@ -227,7 +230,7 @@ energyRouter.get(
 energyRouter.get(
   '/forecast',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const data = (await computeEnergyMetricsForFactory(factoryId)) as Record<string, unknown>;
     sendSuccess(res, {
       forecast: data.forecast ?? [],
@@ -240,7 +243,7 @@ energyRouter.get(
 energyRouter.get(
   '/recommendations',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const data = (await computeEnergyMetricsForFactory(factoryId)) as Record<string, unknown>;
     sendSuccess(res, {
       opportunities: data.opportunities ?? [],

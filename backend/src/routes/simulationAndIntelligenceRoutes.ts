@@ -17,6 +17,7 @@ import { emitFactoryEvent } from '../sockets/socketGateway';
 import { ensureSeededFactory } from '../utils/seedData';
 import { AppError, sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
+import { buildCustomOrIdFilter, parseBoundedInt, queryString } from '../utils/dbHelpers';
 
 export const simulationRouter = Router();
 export const intelligenceRouter = Router();
@@ -27,7 +28,7 @@ simulationRouter.use(authenticate);
 simulationRouter.get(
   '/status',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const state = await SimulationState.findOne({ factoryId }).lean();
     sendSuccess(res, {
       ...state,
@@ -278,7 +279,7 @@ intelligenceRouter.use(authenticate);
 intelligenceRouter.get(
   '/overview',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const [machines, activeAnomalies, methods] = await Promise.all([
       Machine.find({ factoryId }).sort({ 'currentHealth.score': 1 }).lean(),
       MachineAnomaly.find({ factoryId, status: { $in: ['active', 'acknowledged'] } })
@@ -306,14 +307,17 @@ intelligenceRouter.get(
 intelligenceRouter.get(
   '/anomalies',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
-    if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
-    if (req.query.severity && req.query.severity !== 'all') filter.severity = req.query.severity;
+    const machineId = queryString(req.query.machineId);
+    const status = queryString(req.query.status);
+    const severity = queryString(req.query.severity);
+    if (machineId) filter.machineId = machineId.toUpperCase();
+    if (status && status !== 'all') filter.status = status;
+    if (severity && severity !== 'all') filter.severity = severity;
 
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+    const page = parseBoundedInt(req.query.page, 1, 1, 10000);
+    const limit = parseBoundedInt(req.query.limit, 30, 1, 100);
     const [total, items] = await Promise.all([
       MachineAnomaly.countDocuments(filter),
       MachineAnomaly.find(filter)
@@ -337,10 +341,9 @@ intelligenceRouter.patch(
   requireRoles('Admin', 'Factory Manager', 'Maintenance Engineer'),
   asyncHandler(async (req, res) => {
     const { status } = z.object({ status: z.enum(['acknowledged', 'resolved']) }).parse(req.body);
-    const idParam = String(req.params.id);
-    const anomaly = await MachineAnomaly.findOne({
-      $or: [{ anomalyId: idParam }, { _id: idParam.match(/^[0-9a-fA-F]{24}$/) ? idParam : null }],
-    });
+    const anomaly = await MachineAnomaly.findOne(
+      buildCustomOrIdFilter('anomalyId', String(req.params.id))
+    );
     if (!anomaly) throw new AppError('Anomaly not found', 404, 'NOT_FOUND');
     anomaly.status = status;
     if (status === 'resolved') anomaly.resolvedAt = new Date();
@@ -352,12 +355,14 @@ intelligenceRouter.patch(
 intelligenceRouter.get(
   '/health',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
+    const machineId = queryString(req.query.machineId);
+    if (machineId) filter.machineId = machineId.toUpperCase();
+    const limit = parseBoundedInt(req.query.limit, 60, 1, 200);
     const records = await MachineHealthRecord.find(filter)
       .sort({ timestamp: -1 })
-      .limit(Number(req.query.limit) || 60)
+      .limit(limit)
       .lean();
     sendSuccess(res, records.reverse());
   })
@@ -366,12 +371,14 @@ intelligenceRouter.get(
 intelligenceRouter.get(
   '/failure-risk',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const filter: Record<string, unknown> = { factoryId };
-    if (req.query.machineId) filter.machineId = String(req.query.machineId).toUpperCase();
+    const machineId = queryString(req.query.machineId);
+    if (machineId) filter.machineId = machineId.toUpperCase();
+    const limit = parseBoundedInt(req.query.limit, 60, 1, 200);
     const records = await FailureRiskRecord.find(filter)
       .sort({ timestamp: -1 })
-      .limit(Number(req.query.limit) || 60)
+      .limit(limit)
       .lean();
     sendSuccess(res, records.reverse());
   })
@@ -380,7 +387,7 @@ intelligenceRouter.get(
 intelligenceRouter.get(
   '/rul',
   asyncHandler(async (req, res) => {
-    const factoryId = await resolveFactoryId(req.query.factoryId as string | undefined);
+    const factoryId = await resolveFactoryId(queryString(req.query.factoryId));
     const machines = await Machine.find({ factoryId }).sort({ machineId: 1 }).lean();
     const latestRuls = await Promise.all(
       machines.map((m) =>
