@@ -1,0 +1,74 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: forgesphere-mongodb
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    volumes:
+      - forgesphere_mongo_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ./ai-service
+    container_name: forgesphere-ai-service
+    restart: unless-stopped
+    ports:
+      - '8000:8000'
+    environment:
+      PORT: 8000
+      ENVIRONMENT: production
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-replace_with_shared_internal_service_secret}
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: forgesphere-backend
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    ports:
+      - '5000:5000'
+    environment:
+      PORT: 5000
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongodb:27017/forgesphere
+      JWT_SECRET: ${JWT_SECRET:-replace_with_a_strong_32_plus_char_jwt_secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace_with_a_strong_32_plus_char_refresh_secret}
+      JWT_EXPIRES_IN: 7d
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-replace_with_shared_internal_service_secret}
+      FRONTEND_URL: http://localhost:5173
+      SIMULATION_ENABLED: 'true'
+      SIMULATION_INTERVAL_MS: 3000
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:5000/api/v1
+        VITE_SOCKET_URL: http://localhost:5000
+    container_name: forgesphere-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '5173:80'
+
+volumes:
+  forgesphere_mongo_data:
