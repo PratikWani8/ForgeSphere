@@ -2,9 +2,21 @@ import bcrypt from 'bcryptjs';
 import { Factory } from '../models/Factory';
 import { ProductionLine } from '../models/ProductionLine';
 import { Machine, MachineType, ParameterRange, ThresholdBound } from '../models/Machine';
+import { MachineAnomaly } from '../models/MachineAnomaly';
+import {
+  FailureRiskRecord,
+  MachineHealthRecord,
+  RULRecord,
+} from '../models/IntelligenceRecords';
 import { User, UserRole } from '../models/User';
-import { ProductionOrder } from '../models/ProductionRecords';
-import { MaintenanceWorkOrder, SimulationState } from '../models/OperationsRecords';
+import { EnergyRecord, ProductionOrder, ProductionRecord } from '../models/ProductionRecords';
+import {
+  MaintenanceWorkOrder,
+  Notification,
+  Recommendation,
+  SimulationState,
+} from '../models/OperationsRecords';
+import { Telemetry } from '../models/Telemetry';
 import { logger } from '../utils/logger';
 
 export interface MachineSeedSpec {
@@ -385,6 +397,15 @@ export async function ensureSeededFactory(reset = false): Promise<{
       ProductionOrder.deleteMany({}),
       MaintenanceWorkOrder.deleteMany({}),
       SimulationState.deleteMany({}),
+      Recommendation.deleteMany({}),
+      MachineAnomaly.deleteMany({}),
+      Telemetry.deleteMany({}),
+      MachineHealthRecord.deleteMany({}),
+      FailureRiskRecord.deleteMany({}),
+      RULRecord.deleteMany({}),
+      ProductionRecord.deleteMany({}),
+      EnergyRecord.deleteMany({}),
+      Notification.deleteMany({}),
     ]);
   }
 
