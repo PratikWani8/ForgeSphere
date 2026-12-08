@@ -36,6 +36,7 @@ from app.schemas.intelligence import (
 from app.simulation.what_if import run_what_if_scenario
 
 router = APIRouter()
+copilot_service = GroqCopilotService()
 
 
 @router.get("/health")
@@ -199,5 +200,4 @@ async def simulate_scenario_endpoint(
     dependencies=[Depends(verify_internal_secret)],
 )
 async def copilot_chat_endpoint(payload: CopilotChatRequest) -> CopilotChatResponse:
-    service = GroqCopilotService()
-    return await service.chat(payload)
+    return await copilot_service.chat(payload)
