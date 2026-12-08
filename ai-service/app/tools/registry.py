@@ -249,6 +249,26 @@ def _validate_callback_url(base_url: str) -> str:
     return base_url.rstrip("/")
 
 
+_pooled_client: httpx.AsyncClient | None = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    global _pooled_client
+    if _pooled_client is None or _pooled_client.is_closed:
+        _pooled_client = httpx.AsyncClient(
+            timeout=15.0,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=30),
+        )
+    return _pooled_client
+
+
+async def close_http_client() -> None:
+    global _pooled_client
+    if _pooled_client is not None and not _pooled_client.is_closed:
+        await _pooled_client.aclose()
+    _pooled_client = None
+
+
 async def execute_backend_tool(
     tool_name: str,
     arguments: dict[str, Any],
@@ -263,19 +283,19 @@ async def execute_backend_tool(
     settings = get_settings()
     url = f"{safe_base}/{tool_name}"
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.post(
-            url,
-            json={
-                "factoryId": factory_id,
-                "userId": user_id,
-                "arguments": arguments,
-            },
-            headers={"X-AI-Service-Secret": settings.ai_service_secret},
-        )
-        response.raise_for_status()
-        payload = response.json()
-        return payload.get("data", payload)
+    client = get_http_client()
+    response = await client.post(
+        url,
+        json={
+            "factoryId": factory_id,
+            "userId": user_id,
+            "arguments": arguments,
+        },
+        headers={"X-AI-Service-Secret": settings.ai_service_secret},
+    )
+    response.raise_for_status()
+    payload = response.json()
+    return payload.get("data", payload)
 
 
 def safe_parse_tool_args(raw_args: str | None) -> dict[str, Any]:
