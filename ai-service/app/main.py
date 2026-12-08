@@ -1,7 +1,9 @@
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from app.api.routes import router
+from app.api.routes import copilot_service, router
 from app.core.config import get_settings
+from app.tools.registry import close_http_client
 
 logging.basicConfig(
     level=logging.INFO,
@@ -10,6 +12,14 @@ logging.basicConfig(
 
 settings = get_settings()
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await close_http_client()
+    await copilot_service.aclose()
+
+
 app = FastAPI(
     title="ForgeSphere Industrial Intelligence Service",
     description=(
@@ -17,6 +27,7 @@ app = FastAPI(
         "OR-Tools production optimization, what-if scenario simulation, and Groq-powered Factory Copilot."
     ),
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.include_router(router)
