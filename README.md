@@ -161,6 +161,22 @@ Services expose `:5173` (Frontend), `:5000` (Backend API & Socket.IO), `:8000` (
 
 ---
 
+## Documentation
+
+Comprehensive project documentation is available in the [`doc/`](doc/README.md) directory:
+
+- [Documentation Index](doc/README.md)
+- [Project Overview](doc/project-overview.md) — objectives, scope, tech stack, and repository structure
+- [System Architecture](doc/architecture.md) — architecture diagrams, service boundaries, and data flow
+- [Installation Guide](doc/installation.md) — local setup and available scripts
+- [Configuration Guide](doc/configuration.md) — environment variables and config files
+- [Frontend Guide](doc/frontend.md) & [Backend Guide](doc/backend.md)
+- [Database Guide](doc/database.md) — Mongoose schemas, indexes, and ER diagram
+- [API Reference](doc/api-reference.md) — Backend REST (`/api/v1`) and FastAPI AI endpoints
+- [Authentication & Authorization](doc/authentication.md) — JWT, RBAC, and internal service secret
+- [Implemented Features](doc/features.md)
+- [Deployment Guide](doc/deployment.md) & [Troubleshooting Guide](doc/troubleshooting.md)
+
 Additional technical references:
 - [System Architecture Specification](docs/architecture.md)
 - [Mathematical Formulas & Risk Scoring Reference](docs/calculations.md)
