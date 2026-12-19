@@ -1,3 +1,5 @@
+// What-If Simulation Page
+
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Play, ShieldCheck, Trash2 } from 'lucide-react';
