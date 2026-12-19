@@ -7,7 +7,10 @@ from app.schemas.intelligence import (
 
 
 def run_what_if_scenario(payload: WhatIfScenarioRequest) -> WhatIfScenarioResponse:
-    
+    """
+    Deterministic isolated What-If Scenario Simulator.
+    Operates strictly on an immutable snapshot; never alters live factory state.
+    """
     rng = random.Random(payload.seed)
     machines = payload.machines
     if not machines:
