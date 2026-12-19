@@ -40,7 +40,7 @@ export const SIMULATION_MODES = [
 
 export type SimulationMode = (typeof SIMULATION_MODES)[number];
 
-/** Deterministic Mulberry32 PRNG for reproducible simulation scenarios. */
+/* Deterministic Mulberry32 PRNG for reproducible simulation scenarios. */
 function mulberry32(seed: number): () => number {
   let t = seed >>> 0;
   return () => {
@@ -100,7 +100,7 @@ class SimulationEngine {
     return this.currentIntervalMs;
   }
 
-  /**
+  /*
    * Generates deterministic initial simulated telemetry history so charts and RUL
    * have genuine simulation-produced records right after first boot.
    */
