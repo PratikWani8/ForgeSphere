@@ -158,3 +158,9 @@ GROQ_API_KEY=your_groq_api_key docker compose up --build
 ```
 
 Services expose `:5173` (Frontend), `:5000` (Backend API & Socket.IO), `:8000` (FastAPI Intelligence), and `:27017` (MongoDB).
+
+---
+
+Additional technical references:
+- [System Architecture Specification](docs/architecture.md)
+- [Mathematical Formulas & Risk Scoring Reference](docs/calculations.md)
