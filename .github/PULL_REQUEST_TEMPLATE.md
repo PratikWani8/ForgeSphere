@@ -4,7 +4,7 @@
 
 ## 🏷️ Type of Change
 
-- [ ] `feat` - ✨ New feature
+- [ ] `feat` - 🚀 New feature
 - [ ] `fix` - 🐛 Bug fix
 - [ ] `refactor` - ♻️ Code restructuring without behavior changes
 - [ ] `docs` - 📚 Documentation update
