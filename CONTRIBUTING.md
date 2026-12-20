@@ -1,11 +1,11 @@
 # Contributing to ForgeSphere
 
-Thank you for your interest in contributing to **ForgeSphere** — *The Self-Learning Industrial Factory*!
+Thank you for your interest in contributing to **ForgeSphere** - *The Self-Learning Industrial Factory*!
 
 ForgeSphere is a multi-service platform consisting of:
-- **`frontend/`** — React 18, TypeScript, Vite, Tailwind CSS, Zustand, React Three Fiber
-- **`backend/`** — Node.js 20+, Express, TypeScript, MongoDB (Mongoose), Socket.IO
-- **`ai-service/`** — Python 3.11+, FastAPI, NumPy, Pandas, SciPy, Google OR-Tools, Groq SDK
+- **`frontend/`** - React 18, TypeScript, Vite, Tailwind CSS, Zustand, React Three Fiber
+- **`backend/`** - Node.js 20+, Express, TypeScript, MongoDB (Mongoose), Socket.IO
+- **`ai-service/`** - Python 3.11+, FastAPI, NumPy, Pandas, SciPy, Google OR-Tools, Groq SDK
 
 This guide will help you set up your local environment and submit clean, reviewable contributions.
 
@@ -130,12 +130,12 @@ pytest
 
 ### Branch Naming
 Use descriptive branch prefixes:
-- `feat/<short-description>` — new features
-- `fix/<short-description>` — bug fixes
-- `docs/<short-description>` — documentation updates
-- `refactor/<short-description>` — code restructuring
-- `test/<short-description>` — tests and test config
-- `chore/<short-description>` — maintenance and tooling
+- `feat/<short-description>` - new features
+- `fix/<short-description>` - bug fixes
+- `docs/<short-description>` - documentation updates
+- `refactor/<short-description>` - code restructuring
+- `test/<short-description>` - tests and test config
+- `chore/<short-description>` - maintenance and tooling
 
 ### Commit Messages
 ForgeSphere follows [Conventional Commits](https://www.conventionalcommits.org/):
