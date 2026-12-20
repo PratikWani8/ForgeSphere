@@ -1,0 +1,52 @@
+name: Feature Request
+description: Suggest a new feature, enhancement, or documentation improvement for ForgeSphere
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for proposing an improvement to **ForgeSphere**! Please describe the problem and keep suggestions aligned with our transparent, human-in-the-loop architecture.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the platform does this apply to?
+      options:
+        - frontend (UI / Digital Twin / Charts)
+        - backend (API / Simulation / Socket.IO)
+        - ai-service (Intelligence / OR-Tools / What-If / Copilot)
+        - database (Models / Retention / Seeding)
+        - documentation
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What problem does this feature solve or what use case does it support?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative approaches or trade-offs you considered (optional).
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Add screenshots, references, formulas, or API examples if relevant.
