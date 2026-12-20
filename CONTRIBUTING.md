@@ -29,18 +29,13 @@ All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.
 
 ---
 
-## Prerequisites
-
-- **Node.js** `>= 20.x` (and `npm`)
-- **Python** `>= 3.11` (and `pip`)
-- **MongoDB** `>= 7.x` running locally on `mongodb://localhost:27017`
-- **Git**
-
----
-
 ## Local Development Setup
 
-### 1. Fork & Clone
+### 1. Star the Repository
+
+Before forking this repository, please consider giving it a star.
+
+### 2. Fork & Clone
 
 ```bash
 git clone https://github.com/PratikWani8/ForgeSphere.git
